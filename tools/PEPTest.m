@@ -31,6 +31,7 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 %           gratingContrast=0.8, gratingSize=8, showBorder=true)
 %       PEPTest(mode="grating", gratingArgs={"sigma",20,"correctPhase",true})
 %       PEPTest(mode="grating", gratingMove="right", startOffset=[0.5 0])
+%       PEPTest(mode="grating", contrastStep=0.02, bgStep=0.01)
 %       [x, y] = PEPTest(...)                % offset in degrees
 %       [x, y, out] = PEPTest(...)           % plus a results structure
 %
@@ -38,13 +39,32 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 %       align mode
 %           left / right / up / down arrows .... move the cross
 %           (hold) left shift ................. fine movement
+%           { / } ............................. background luminance - / +
 %           space or return ................... accept and exit
 %           escape ............................ exit
 %       grating mode
 %           left / right / up / down arrows .... move the grating(s)
 %           (hold) left shift ................. fine movement
+%           < / > ............................. grating contrast - / +
+%           { / } ............................. background luminance - / +
 %           space or return ................... stop and exit
 %           escape ............................ exit
+%
+%   LIVE ADJUSTMENT
+%       < and > step the contrast of BOTH gratings by contrastStep while
+%       the task runs; { and } step the background luminance by bgStep in
+%       either mode. Both adjustments are clamped to 0-1 and take effect on
+%       the next frame, so they can be used to find threshold or to set a
+%       comfortable viewing level without restarting the task. The
+%       background is always driven as a neutral grey that starts at
+%       mean(bgColour). The final values are returned in out.gratingContrast
+%       and out.backgroundLevel, and every step is timestamped in
+%       out.adjustLog. Every key carrying the character is bound (on a US
+%       layout < and > are shift+comma and shift+period, on a GB layout the
+%       dedicated ISO less key also works), so the keys work whatever the
+%       layout. Shift is also the fine-movement modifier, but contrast steps
+%       are never scaled by shift, so this only matters if an arrow is held
+%       at the same time.
 %
 %   OUTPUT
 %       offsetX, offsetY  align mode: cross position minus circle position.
@@ -57,10 +77,13 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 %       out               struct with .mode, .offset, .crossPosition,
 %                         .circlePosition, .circleEye, .stereoMode,
 %                         .gratingAngles, .gratingPhases, .gratingPositions,
-%                         .gratingMove, .borderColours, .exitReason,
-%                         .nFrames, .duration, .fps, .log (time,X,Y per
-%                         adjustment of the adjusted stimulus), .parameters
-%                         and .dateStamp.
+%                         .gratingMove, .gratingContrast (final live value,
+%                         NaN in align mode), .backgroundLevel (final grey),
+%                         .borderColours, .exitReason, .nFrames, .duration,
+%                         .fps, .log (time,X,Y per adjustment of the
+%                         adjusted stimulus), .adjustLog (time,contrast,
+%                         background per live key step), .parameters and
+%                         .dateStamp.
 %
 %   EYE BORDER
 %       showBorder=true (the default) draws a frame around the edge of each
@@ -163,6 +186,14 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 		%> together, 'left'/'right' moves only that eye so an interocular
 		%> position offset can be set or nulled
 		opts.gratingMove char {mustBeMember(opts.gratingMove,{'both','left','right'})} = 'right'
+		%> ---- LIVE ADJUSTMENT -------------------------------------------
+		%> grating contrast step for each < / > key press while the task
+		%> runs; both eyes change together, clamped to 0-1
+		opts.contrastStep (1,1) double {mustBePositive} = 0.05
+		%> background grey step for each { / } key press while the task
+		%> runs, clamped to 0-1; the keys drive a neutral grey that starts
+		%> at mean(bgColour)
+		opts.bgStep (1,1) double {mustBePositive} = 0.02
 		%> ---- EYE BORDER ------------------------------------------------
 		%> draw a frame around the edge of each eye's viewport (see header);
 		%> red = left eye draw buffer, green = right eye draw buffer
@@ -285,6 +316,20 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 
 	end
 
+	%% ---- live contrast / background state ---------------------------
+	%> gratingStimulus.draw uses the cached contrastOut value, so track the
+	%> contrast actually applied rather than assuming opts.gratingContrast
+	%> (gratingArgs may have overridden it)
+	if isempty(leftGrating)
+		contrastLevel = NaN;	%> the contrast keys are a no-op in align mode
+	else
+		contrastLevel = opts.gratingContrast;
+		if isprop(leftGrating, 'contrastOut')
+			contrastLevel = leftGrating.contrastOut;
+		end
+	end
+	bgLevel = mean(opts.bgColour);
+
 	%% ---- instruction screen ------------------------------------------
 	KbName('UnifyKeyNames');
 	moveKeys = [KbName('LeftArrow') KbName('RightArrow') ...
@@ -292,8 +337,25 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 	shiftKeys = [KbName('LeftShift') KbName('RightShift')];
 	acceptKeys = [KbName('space') KbName('Return')];
 	exitKeys = KbName('ESCAPE');
+	%> under UnifyKeyNames the keys carrying < > { } differ by platform and by
+	%> keyboard layout: macOS knows '<' itself, Linux/Windows know the shifted
+	%> pair ('.>', '[{'), some layouts add a dedicated ISO 'less'/'greater' key
+	%> while others only carry the character as shift+comma. Bind EVERY code
+	%> that resolves for each character so the keys work on any layout (on a
+	%> US layout < and > are just the comma and period keys with shift).
+	contrastDownKeys = resolveKeys({'<', 'less', ',<', 'comma'});
+	contrastUpKeys = resolveKeys({'>', 'greater', '.>', 'period'});
+	bgDownKeys = resolveKeys({'{', 'bracketleft', '[{'});
+	bgUpKeys = resolveKeys({'}', 'bracketright', ']}'});
+	if any(cellfun(@isempty, ...
+			{contrastDownKeys, contrastUpKeys, bgDownKeys, bgUpKeys}))
+		warning('PEPTest:keys', ['could not resolve some of the < > { } ' ...
+			'key codes on this platform: those keys will do nothing']);
+	end
 	% arrows move the cross (align) or the grating(s) (grating)
-	keyList = unique([moveKeys shiftKeys acceptKeys exitKeys]);
+	keyList = unique([moveKeys shiftKeys acceptKeys exitKeys ...
+		contrastDownKeys contrastUpKeys bgDownKeys bgUpKeys]);
+	keyList = keyList(isfinite(keyList) & keyList > 0);
 
 	RestrictKeysForKbCheck(keyList);
 	ListenChar(-1);
@@ -308,11 +370,14 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 				"Gratings: L " + string(opts.gratingAngleLeft) + ...
 				" deg | R " + string(opts.gratingAngleRight) + " deg", ...
 				"Arrows = move (" + string(opts.gratingMove) + ...
-				")    Shift = fine    SPACE = stop    ESC = quit");
+				")    Shift = fine    SPACE = stop    ESC = quit", ...
+				"< > = contrast (" + string(contrastLevel) + ...
+				")    { } = background luminance");
 		else
 			waitForStart(sM, opts.keyFcn, opts, borderPx, ...
 				"Align the cross inside the circle", ...
-				"Arrows = move    Shift = fine    SPACE = accept    ESC = quit");
+				"Arrows = move    Shift = fine    SPACE = accept    ESC = quit", ...
+				"{ } = background luminance (" + string(bgLevel) + ")");
 		end
 	end
 
@@ -335,6 +400,8 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 	nFrames = 0; nMissed = 0;
 	moveLog = zeros(20000, 3);		% [time x y] whenever the cross moves
 	nLog = 0;
+	adjustLog = zeros(4000, 3);		% [time contrast background] per key step
+	nAdjust = 0;
 	exitReason = 'maxDuration';
 
 	while true
@@ -385,6 +452,46 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 				end
 			else
 				held(k) = 0;
+			end
+		end
+		%% ---- < > contrast and { } background luminance: one step per
+		%> fresh press, so a held key can never run away
+		contrastDelta = 0;
+		if freshPress(contrastDownKeys, keyCode, prevKeys)
+			contrastDelta = contrastDelta - opts.contrastStep;
+		end
+		if freshPress(contrastUpKeys, keyCode, prevKeys)
+			contrastDelta = contrastDelta + opts.contrastStep;
+		end
+		bgDelta = 0;
+		if freshPress(bgDownKeys, keyCode, prevKeys)
+			bgDelta = bgDelta - opts.bgStep;
+		end
+		if freshPress(bgUpKeys, keyCode, prevKeys)
+			bgDelta = bgDelta + opts.bgStep;
+		end
+
+		changed = false;
+		if contrastDelta ~= 0 && ~isempty(leftGrating)
+			contrastLevel = min(1, max(0, contrastLevel + contrastDelta));
+			setGratingContrast([leftGrating rightGrating], contrastLevel);
+			opts.gratingContrast = contrastLevel;
+			changed = true;
+		end
+		if bgDelta ~= 0
+			bgLevel = min(1, max(0, bgLevel + bgDelta));
+			opts.bgColour = [bgLevel bgLevel bgLevel];
+			sM.backgroundColour = opts.bgColour;
+			changed = true;
+		end
+		if changed
+			if nAdjust < size(adjustLog, 1)
+				nAdjust = nAdjust + 1;
+				adjustLog(nAdjust, :) = [now - startTime, contrastLevel, bgLevel];
+			end
+			if opts.verbose
+				fprintf('PEPTest: contrast %.3f | background %.3f\n', ...
+					contrastLevel, bgLevel);
 			end
 		end
 		prevKeys = keyCode;
@@ -453,7 +560,7 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 
 		%% ---- eye borders drawn last so they always frame the display
 		drawEyeBorders(sM, opts, borderPx);
-
+		sM.drawText(sprintf("Contrast: %.2f | BG: %.2f",contrastLevel,bgLevel));
 		sM.finishDrawing();
 
 		[vbl, ~, ~, missed] = flip(sM, vbl + ifi * 0.5);
@@ -466,6 +573,10 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 	end
 
 	duration = vbl - startTime;
+
+	%> report the contrast actually displayed, which may differ from the
+	%> argument if gratingArgs overrode it or the < > keys were used
+	if ~isnan(contrastLevel); opts.gratingContrast = contrastLevel; end
 
 	%% ---- tidy up before reporting ------------------------------------
 	close(sM);
@@ -504,6 +615,9 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 	out.duration = duration;
 	out.fps = nFrames / max(duration, eps);
 	out.log = moveLog(1:nLog, :);
+	out.adjustLog = adjustLog(1:nAdjust, :);
+	out.gratingContrast = contrastLevel;
+	out.backgroundLevel = bgLevel;
 	out.parameters = opts;
 	out.dateStamp = char(datetime('now'));
 
@@ -531,6 +645,10 @@ function [offsetX, offsetY, out] = PEPTest(opts)
 			fprintf('interocular offset (right - left): X = %+0.3f deg, Y = %+0.3f deg\n', ...
 				offsetX, offsetY);
 	end
+	if nAdjust > 0
+		fprintf('live adjustment: %d steps | contrast %s | background %.3f\n', ...
+			nAdjust, num2str(contrastLevel), bgLevel);
+	end
 	if opts.showBorder
 		fprintf('eye border %d px: left = [%g %g %g] | right = [%g %g %g]\n', ...
 			borderPx, opts.borderColourLeft, opts.borderColourRight);
@@ -548,6 +666,51 @@ function [x, y] = clampOffset(x, y, maxOffset)
 %> clamp a degree offset to +/- maxOffset on each axis
 	x = min(maxOffset, max(-maxOffset, x));
 	y = min(maxOffset, max(-maxOffset, y));
+end
+
+function keyCodes = resolveKeys(names)
+%> return every key code KbName recognises from the cell array of aliases,
+%> deduplicated and sorted; [] when none do. Under UnifyKeyNames the names
+%> carrying a character are platform and layout specific (macOS knows '<',
+%> Linux/Windows know ',<', some layouts add an ISO 'less'), so all aliases
+%> are resolved and the callers accept any of them.
+	keyCodes = [];
+	for i = 1:numel(names)
+		try
+			value = KbName(names{i});
+		catch
+			value = [];
+		end
+		if isnumeric(value) && ~isempty(value)
+			value = value(isfinite(value) & value > 0);
+			keyCodes = [keyCodes value(:)']; %#ok<AGROW>
+		end
+	end
+	keyCodes = unique(keyCodes);
+end
+
+function tf = freshPress(keyCodes, keysDown, prevKeys)
+%> true only on the frame one of these keys goes down, so a held key steps
+%> once; false for keys that could not be resolved (empty) or out of range
+	tf = false;
+	if isempty(keyCodes); return; end
+	keyCodes = keyCodes(keyCodes >= 1 & keyCodes <= numel(keysDown) & ...
+		keyCodes <= numel(prevKeys));
+	if isempty(keyCodes); return; end
+	tf = any(keysDown(keyCodes) & ~prevKeys(keyCodes));
+end
+
+function setGratingContrast(gratings, value)
+%> apply a live contrast change: gratingStimulus.draw passes the cached
+%> contrastOut value to the shader, so update both the public property and
+%> its Out copy for each grating
+	for i = 1:numel(gratings)
+		if ~isobject(gratings(i)); continue; end
+		gratings(i).contrast = value;
+		if isprop(gratings(i), 'contrastOut')
+			gratings(i).contrastOut = value;
+		end
+	end
 end
 
 function g = makeGrating(opts, sM, eyeName, angle, phase)
@@ -601,15 +764,19 @@ function drawEyeBorder(sM, colour, widthPx, insetPx)
 	Screen('FrameRect', sM.win, [colour 1], r, widthPx);
 end
 
-function waitForStart(sM, keyFcn, opts, borderPx, txt1, txt2)
+function waitForStart(sM, keyFcn, opts, borderPx, txt1, txt2, txt3)
 %> draw an instruction screen to BOTH eyes, then wait for a fresh key press
-%> and its release so the press cannot leak into the task loop.
+%> and its release so the press cannot leak into the task loop. txt3 is
+%> optional and holds the live-adjustment key hints.
+	if nargin < 7; txt3 = ""; end
+	hasTxt3 = strlength(string(txt3)) > 0;
 	xLeft = sM.screenVals.leftInDegrees + 0.5;	% start at this eye's left edge
 	for ch = 0:1
 		sM.switchChannel(ch);
 		sM.drawBackground();
 		sM.drawText(txt1, xLeft, -1.5);
 		sM.drawText(txt2, xLeft, 0.5);
+		if hasTxt3; sM.drawText(txt3, xLeft, 2.5); end
 	end
 	drawEyeBorders(sM, opts, borderPx);
 	sM.finishDrawing();

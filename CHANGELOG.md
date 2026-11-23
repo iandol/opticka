@@ -5,23 +5,110 @@
 
 ## Unreleased
 
-### Dependencies
+### New Features
 
-* **dyn4j 6.0.0** — `animationManager` now ships dyn4j **6.0.0** (was 5.0.2) in
-  `stimuli/lib/` and verifies at construction that this is the version Java
-  actually loaded. A different dyn4j jar already on the class path (a stale
-  5.0.2 left by another checkout or an earlier session) used to win the class
-  lookup silently; it now raises `animationManager:dyn4jVersion` with
-  instructions instead of failing later inside the physics loop.
-  `animationManager.dyn4jVersion` reports the required version,
-  `animationManager.loadedDyn4jVersion()` the version Java loaded. The 5.0.2
-  API used by Opticka is unchanged in 6.0.0 (`BinarySearchTree` became an
-  interface backed by `AVLTree`, and `Link` was redesigned; neither is used
-  here), and a 3-body collision scene stepped for 180 frames with both jars
-  produces bit-identical trajectories.
+* **Hierarchical state machines** — nested states, with the active configuration
+  held as a stack `[root..leaf]`: WITHIN functions run for every ancestor
+  root→leaf each tick, TRANSITION is evaluated leaf→root (the first non-empty
+  return wins), external transitions exit/enter to the lowest common ancestor,
+  and `local:<name>` keeps the firing state active. `stateMachineTree` stores the
+  states as a tree of `stateNode` handles, so a parent may appear after its
+  children in the StateInfo table, nesting is N-level deep, and a child with an
+  empty `next` or `HED` inherits the parent's. Select it with
+  `runExperiment.stateMachineClass` (`'stateMachine'` by default, or
+  `'stateMachineHSM'` / `'stateMachineTree'` — the former only with `tests/` on
+  the path) before `runTask`; flat StateInfo files run unchanged.
+  `stateMachineHSM` (Option 1: struct array + `parent` field) now lives in
+  `tests/stateMachineHSM.m` as the reference for the equivalence and benchmark
+  tests. See `CoreProtocols/HSMTestStateInfo.m`.
+* **Lissajous paths** (`stimuli/lissajousPath.m`) — per-frame positions along a
+  Lissajous figure, where `a`:`b` sets the classic 1:1, 1:2, 2:3 … shapes,
+  `delta` the phase (0 = line, π/2 = ellipse/circle) and `size` the
+  peak-to-peak extent in degrees over `nPeriods`. The curve is resampled at
+  constant arc length, so `speed` is the true tangential velocity in °/s
+  regardless of local curvature. `setup()` accepts a `screenManager` or a plain
+  struct with `fps` (and `ppd`), so paths can be generated offline for analysis
+  and tests; `step(p, stim)` advances the path and moves a stimulus.
+* **Animation managers on any stimulus** — `baseStimulus` gained a transient
+  `animator` property plus `syncAnimator`, `applyAnimator` and `rewindAnimator`,
+  so `animate()` steps an `animationManager` and copies its `x`/`y` (degrees)
+  into the stimulus, rotating it to the path tangent when `orientToPath` is
+  true. `animationManager` gained `type = 'lissajous'` (no physics) alongside
+  the rigid-body mode, configured through `a.lissajous.*`.
+* **Smooth pursuit protocol** (`CoreProtocols/SmoothPursuit.m` + `.mat`) — the
+  subject fixates, then a target traverses a Lissajous path for ~10 s while the
+  fixation window follows it every frame (radius ~4°); a trial is correct when
+  the eye stays inside the moving window for `tS.pursuitHoldTime`. Needs the new
+  `eyetrackerCore.moveFixationWindow(x,y)`, which moves only the window centre
+  and preserves `fixStartTime`, `fixLength` and `fixBuffer` —
+  `updateFixationValues` cannot be called per frame because it resets the hold
+  timer.
+* **All PTB stereo modes** — `screenManager.stereoMode` is now validated
+  (integer 0–12) and passed straight to PTB, instead of warning and falling back
+  to mono for anything outside the anaglyph modes 6–9. Quad-buffered (1),
+  frame-doubling (2/3), split-screen (4/5), multi-window (10),
+  frame-sequential (11) and custom-pipeline (12) all work, and the anaglyph
+  gains are only touched for modes 6–9. In stereo, `winRect` and `xCenter` come
+  from `Screen('Rect',win)` — the per-eye viewport — which is what
+  split-screen/haploscope layouts need, since PTB reports the half-width rect
+  rather than the physical window.
+* **`annulusStimulus`** — new stimulus class drawing a ring with PTB
+  `FrameOval`: `size` is the outer diameter in degrees and `lineWidth` grows
+  inwards, so the outline is smooth and the outer edge stays exact. Works as a
+  normal stimulus, including dichoptic use.
+* **`tools/PEPTest.m`** — dichoptic test tool with two modes. *Align*: an
+  annulus in one eye and a cross in the other, moved with the arrow keys
+  (discrete step, hold-to-move, shift for fine control), returning the offset in
+  degrees plus a move log. *Grating*: one `gratingStimulus` per eye with the
+  same or different orientation, exposing sf, tf, contrast, phase, size, type,
+  mask and sigma (`gratingArgs` passes anything else through); the arrows move
+  both eyes together or a single eye (`gratingMove`) and `startOffset` pre-sets
+  a dichoptic offset to be nulled. `showBorder` (on by default) frames each
+  eye's viewport red (draw buffer 0) and green (draw buffer 1), `borderWidth` in
+  degrees, with an inset double frame in the mono debug view.
+* **Counterbalancing in `taskSequence`** — `taskSequence.carryoverCounterbalance`
+  and `taskSequence.assessCounterbalancing`, with the `eulerPathKandel`,
+  `arborescenceKandel`, `nTuplesBrooks` and `removeSelfAdjacenciesBrooks`
+  helpers, implement Brooks/Kandel serial-order counterbalancing.
+  `tools/carryoverCounterbalance.m` and `tools/assessCounterbalancing.m` are now
+  compatibility wrappers. For academic use cite: Brooks, J.L. (2012).
+  Counterbalancing for serial order carryover effects in experimental condition
+  orders. *Psychological Methods*.
+* **alyxGUI uploads** — the Alyx panel now uploads a session's data to
+  Alyx/MinIO and patches the session JSON from the saved data, so a session can
+  be uploaded from the GUI rather than only with `tools/alyxUploader.m`.
+  `alyxUploader` now handles sessions with no `labName` and sets QC to FAIL when
+  only a MATLAB diary file exists.
+
+### Improvements
+
+* **imageStimulus** — indexed and compressed PNGs now load correctly: the
+  `imread` colour map is applied with `ind2rgb` and the alpha channel is forced
+  to `uint8`. `precision` added to `ignoreProperties`.
+* **menuN** — rewritten as a `uifigure` + `uigridlayout` dialog, so the buttons
+  reflow with the figure instead of sitting at fixed positions.
+* **screenManager** — typed property validation throughout (integer
+  `stereoMode` 0–12, integer `timestampingMode`, `movieSettings struct`, …),
+  `drawScreenCenter(size)` now accepts a radius, and the stereo-mode
+  documentation is inline rather than one long comment line.
+* **arduinoManager** — when `IOPort` cannot open the port, the warning now
+  points at `~/.Psychtoolbox` Display++ configuration files that can claim it.
+* **addOptickaToPath** — also excludes `tests`, `images`, `resources` and
+  `media`, so test helpers no longer shadow library functions (`runOptickaTests`
+  asks you to `addpath('tests')`).
+* **optickaCore** — version 2.18.15; `verbose` is a validated logical.
 
 ### Bug Fixes
 
+* **Eyetracker exclusion zones** — drawing multiple exclusion zones on the
+  tracker's secondary display only showed the last one; all are drawn now.
+* **stateMachine** — HSM log rows: a parent state now records its exit tick and
+  duration when a child exits (`stackLogN` and `stackEntryTicks` per stack
+  position), and the demo/plot helpers only run when a desktop is available.
+* **MATLAB R2024a** — typed `dictionary` properties (`alyxManager.cache`,
+  `audioManager.beepCache`) broke class loading; both are plain properties now,
+  and `runExperiment` also honours `rM.silentMode` when closing the reward
+  manager.
 * **animationManager** — `rigidParams.screenBounds` threw
   `Undefined function 'Rectwidth'` because the `AxisAlignedBounds` size was
   built from two non-existent helpers; the bounds are now derived from the
@@ -41,6 +128,27 @@
 
 ### Tests
 
+* **New unit test suite** (`tests/`) — 38 class-based test files covering the
+  stimulus classes (grating, gabor, log-gabor, revcor, dots, ndots, image,
+  movie, checkerboard, polar board/grating, aprilTag, bar, disc, spot, dotline,
+  fixation cross, colour grating, `metaStimulus`, …), the managers
+  (`screenManager`, `audioManager`, `taskSequence`, `timeLogger`,
+  `touchManager`, `alyxManager`, `eyetrackerCore`, `runExperiment`) and the
+  state machines (flat, both HSM variants, `stateNode`). Tests carry a `CI` or
+  `hardware` tag; anything that opens a PTB window is `hardware` and is
+  excluded from the default run.
+* **`tests/runOptickaTests.m`** — local runner with `includeTag`/`excludeTag`
+  filtering, because the legacy `runtests` `-IncludeTag`/`-ExcludeTag` flags are
+  rejected by recent MATLAB releases. `runOptickaTests('excludeTag','hardware')`
+  runs the CI set; `runOptickaTests('includeTag','hardware')` the window tests.
+  It is the local equivalent of the GitHub Actions step.
+* **HSM equivalence and timing** — `HSMCompareTest` runs the flat machine and
+  both HSM variants through the same protocol and compares behaviour;
+  `HSMBenchmarkTest` compares within-state overshoot, inter-state delay and
+  function-evaluation timers. `StateNodeTest` covers the tree API
+  (parent/children, ancestors, LCA, leaf resolution).
+* **jzmq cross-process** — `jzmqBatchServer.m` plus `JzmqCrossProcessTest`
+  exercise the ZeroMQ transport between two MATLAB processes.
 * New CI-safe `AnimationManagerTest` cases exercise the dyn4j engine without a
   PTB window (`step(am, 1, false)`): gravity integration, constant velocity,
   collision detection, `editBody`, `rmBody`, world bounds, shape mapping and
@@ -49,6 +157,52 @@
   covered by `hardware`-tagged tests that CI skips, so a broken jar could pass
   CI unnoticed.
 * CI now also runs when `stimuli/**` changes.
+
+### Infrastructure
+
+* **GitHub Actions** (`.github/workflows/matlab-tests.yml`) — two jobs: the
+  tagged unit tests, and the `Screen` hardware tests under `Xvfb`. The workflow
+  installs PTB 3.0.21 (the last version usable in CI), clones `matlab-jzmq`,
+  clears the executable-stack flag on the PTB mex files with `patchelf` (current
+  kernels otherwise refuse to load them: *"cannot enable executable stack"*) and
+  installs a patched `Screen.mexa64`.
+* **Patched PTB `Screen` for CI** (`ci/ptb/`) — stock `Screen` segfaults on Mesa
+  llvmpipe (what Xvfb provides on a runner) because `glXQueryDrawable` is called
+  through a NULL GLX dispatch slot in `PsychOSSetVBLSyncLevel`; the patch skips
+  the swap-interval query on software rasterisers, which is what lets
+  window-opening tests run in CI at all. `ci/runScreenHardwareTests.m` runs
+  them; `help/PTB-Github-workflow.md` documents the setup.
+* **`setupOptickaCI.m`** — CI equivalent of cloning PTB, running
+  `SetupPsychtoolbox` and `addOptickaToPath(true)`, without the interactive
+  installer or `savepath`.
+* **README** — test badge added, install notes updated.
+* **AGENTS.md** — HSM semantics and the state-file contract documented.
+
+### Dependencies
+
+* **dyn4j 6.0.0** — `animationManager` now ships dyn4j **6.0.0** (was 5.0.2) in
+  `stimuli/lib/` and verifies at construction that this is the version Java
+  actually loaded. A different dyn4j jar already on the class path (a stale
+  5.0.2 left by another checkout or an earlier session) used to win the class
+  lookup silently; it now raises `animationManager:dyn4jVersion` with
+  instructions instead of failing later inside the physics loop.
+  `animationManager.dyn4jVersion` reports the required version,
+  `animationManager.loadedDyn4jVersion()` the version Java loaded. The 5.0.2
+  API used by Opticka is unchanged in 6.0.0 (`BinarySearchTree` became an
+  interface backed by `AVLTree`, and `Link` was redesigned; neither is used
+  here), and a 3-body collision scene stepped for 180 frames with both jars
+  produces bit-identical trajectories.
+
+### Summary
+
+40 commits, 131 files changed, 22,587 insertions(+), 3,305 deletions(-) — version
+2.18.15.
+
+The cycle is about **verifiability and new task support**: a full MATLAB unit
+test suite running in CI (including PTB window tests, which needed a patched
+`Screen`), hierarchical state machines, Lissajous-driven animation with a
+smooth-pursuit protocol, all PTB stereo modes, and two new visual tools
+(`annulusStimulus`, `PEPTest`).
 
 ## V2.18.1
 
