@@ -402,6 +402,110 @@ classdef EyelinkAnalysisTest < matlab.unittest.TestCase
 			verifyEqual(testCase, eA.eyeAvailable, eyelinkAnalysis.EYES.LEFT);
 		end
 
+		% ===============================================================
+		%> @brief binocular fixture: tests/fixtures/eyelink/binocular500hz.edf
+		%>
+		%> A real 500 Hz recording where the tracker saved both eyes
+		%> (RECORDINGS.eye = 3, 11 blocks, 4 trials) and, unlike the
+		%> monocular fixture, contains one ENDFIX/ENDSACC per eye. About
+		%> half its samples have no gaze at all — the API returns ~1e8
+		%> for those rather than MISSING_DATA, which is why load()
+		%> normalises them.
+		% ===============================================================
+
+		% ---------------------------------------------------------------
+		%> @brief both eyes are detected and carry samples
+		% ---------------------------------------------------------------
+		function testBinocularFixtureLoads(testCase)
+			[dir, file] = testCase.fixture('binocular500hz.edf');
+			eA = eyelinkAnalysis('file',file,'dir',dir);
+			eA.load;
+			verifyEqual(testCase, eA.eyeAvailable, eyelinkAnalysis.EYES.BINOCULAR, ...
+				'RECORDINGS.eye = 3 (BOTH) for this file');
+			verifyEqual(testCase, eA.eyeUsedResolved, eyelinkAnalysis.EYES.BINOCULAR);
+			verifyEqual(testCase, eA.sampleRate, 500, 'tracker sample rate');
+			verifyEqual(testCase, numel(eA.raw.FSAMPLE.time), 7237, 'samples in file');
+			verifyEqual(testCase, numel(eA.raw.RECORDINGS), 22, '11 start/stop pairs');
+			%> each eye has real samples, and each also drops out
+			for e = [1 2]
+				valid = eA.raw.FSAMPLE.gx(e,:) ~= eA.MISSING_DATA_VALUE;
+				verifyGreaterThan(testCase, mean(valid), 0.4, ...
+					sprintf('eye %d has samples', e));
+				verifyLessThan(testCase, mean(valid), 0.95, ...
+					sprintf('eye %d also has dropouts', e));
+			end
+			%> the recording mode was written into the EDF
+			msgs = {eA.raw.FEVENT([eA.raw.FEVENT.type] == 24).message};
+			verifyTrue(testCase, any(contains(msgs,'EYE_USED 2 BINOCULAR')), ...
+				'EYE_USED message records the eye mode');
+			%> events belong to both eyes
+			eyes = double([eA.raw.FEVENT.eye]);
+			verifyTrue(testCase, any(eyes == 0) && any(eyes == 1), ...
+				'fixation/saccade events for left and right');
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief parsing keeps the eyes separate and in range
+		% ---------------------------------------------------------------
+		function testBinocularFixtureParse(testCase)
+			[dir, file] = testCase.fixture('binocular500hz.edf');
+			eA = eyelinkAnalysis('file',file,'dir',dir);
+			eA.load; eA.parseSimple;
+			verifyGreaterThan(testCase, numel(eA.trials), 2, 'trials parsed');
+			hasL = false; hasR = false; hasBoth = false;
+			for i = 1:numel(eA.trials)
+				t = eA.trials(i);
+				%> the 1e8 no-data sentinel must not reach trial data
+				verifyLessThan(testCase, max(abs(t.gxL)), 1e6, 'left gaze in range');
+				verifyLessThan(testCase, max(abs(t.gxR)), 1e6, 'right gaze in range');
+				hasL = hasL || ~isempty(t.fixationsL);
+				hasR = hasR || ~isempty(t.fixationsR);
+				hasBoth = hasBoth || (~isempty(t.fixationsL) && ~isempty(t.fixationsR));
+			end
+			verifyTrue(testCase, hasL, 'left-eye fixations parsed');
+			verifyTrue(testCase, hasR, 'right-eye fixations parsed');
+			verifyTrue(testCase, hasBoth, 'the same trial has both eyes');
+			%> the summary fields follow the primary (left) eye
+			t = eA.trials(2);
+			verifyEqual(testCase, t.gx, t.gxL, 'summary gx is the left eye');
+			verifyEqual(testCase, t.pa, t.paL, 'summary pa is the left eye');
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief asking for the right eye of a binocular file works
+		% ---------------------------------------------------------------
+		function testBinocularFixtureRightEye(testCase)
+			[dir, file] = testCase.fixture('binocular500hz.edf');
+			eA = eyelinkAnalysis('file',file,'dir',dir, ...
+				'eyeUsed',eyelinkAnalysis.EYES.RIGHT);
+			eA.load; eA.parseSimple;
+			verifyEqual(testCase, eA.eyeUsedResolved, eyelinkAnalysis.EYES.RIGHT);
+			t = eA.trials(2);
+			verifyEqual(testCase, t.gx, t.gxR, 'summary gx is the right eye');
+			verifyEqual(testCase, t.pa, t.paR, 'summary pa is the right eye');
+			%> both eyes stay parsed: only the summary follows eyeUsed
+			verifyEqual(testCase, t.fixations, t.fixationsR, ...
+				'summary fixations follow the right eye');
+			verifyNotEmpty(testCase, t.fixationsR, 'right events are used');
+			verifyNotEmpty(testCase, t.fixationsL, 'left events are still stored');
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief the API's 1e8 no-data sentinel becomes MISSING_DATA
+		% ---------------------------------------------------------------
+		function testNoDataSentinelNormalised(testCase)
+			[dir, file] = testCase.fixture('binocular500hz.edf');
+			eA = eyelinkAnalysis('file',file,'dir',dir);
+			eA.load;
+			g = double(eA.raw.FSAMPLE.gx);
+			verifyFalse(testCase, any(abs(g(:)) > 1e6), ...
+				'no 1e8 sentinel survives load');
+			verifyGreaterThan(testCase, sum(g(1,:) == eA.MISSING_DATA_VALUE), 100, ...
+				'missing gaze becomes MISSING_DATA');
+			pupil = double(eA.raw.FSAMPLE.pa);
+			verifyTrue(testCase, all(pupil(:) >= 0), 'no negative pupil');
+		end
+
 		% ---------------------------------------------------------------
 		%> @brief optionally parse a real EDF from OPTICKA_EYELINK_EDF
 		%>
@@ -410,16 +514,23 @@ classdef EyelinkAnalysisTest < matlab.unittest.TestCase
 		%> data.
 		% ---------------------------------------------------------------
 		function testRealEDFIfAvailable(testCase)
-			f = getenv('OPTICKA_EYELINK_EDF');
-			assumeTrue(testCase, ~isempty(f) && exist(f,'file') == 2, ...
-				'Set OPTICKA_EYELINK_EDF to a real EDF file to run this test');
-			eA = eyelinkAnalysis('file',f,'dir',fileparts(f));
+			%> the bundled binocular fixture by default; OPTICKA_EYELINK_EDF
+			%> can point at another real EDF (e.g. one from a new tracker)
+			env = getenv('OPTICKA_EYELINK_EDF');
+			if ~isempty(env) && exist(env,'file') == 2
+				dir = fileparts(env);
+				[~, n, e] = fileparts(env);
+				file = [n e];
+			else
+				[dir, file] = testCase.fixture('binocular500hz.edf');
+			end
+			eA = eyelinkAnalysis('file',file,'dir',dir);
 			eA.load;
 			eA.parseSimple;
 			verifyGreaterThan(testCase, numel(eA.trials), 0, 'trials parsed');
 			verifyGreaterThanOrEqual(testCase, eA.eyeAvailable, 0, 'eyes detected');
 			if eA.eyeAvailable == eyelinkAnalysis.EYES.BINOCULAR
-				verifyEqual(testCase, eA.eyeUsedResolved, 2);
+				verifyEqual(testCase, eA.eyeUsedResolved, eyelinkAnalysis.EYES.BINOCULAR);
 			end
 		end
 	end

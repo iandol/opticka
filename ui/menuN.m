@@ -220,6 +220,11 @@ function choice = menuN(mtitle, options, Opt)
 		switch groupInfo{idx}.type
 			case {'listbox', 'textarea'}
 				rowSpecs{end+1} = 120;
+			case 'radio'
+				%> a ButtonGroup never lays its children out, so the row
+				%> needs a real pixel height for every radio button
+				rowSpecs{end+1} = length(groupInfo{idx}.labels) * ...
+					radioRowHeight(Opt) + 4;
 			otherwise
 				rowSpecs{end+1} = 'fit';
 		end
@@ -331,24 +336,37 @@ function choice = menuN(mtitle, options, Opt)
 				hOptions{idx} = hButtons;
 
 			case 'radio'
+				%> A radio button could only be parented to a ButtonGroup
+				%> until R2026b, which added figures, tabs, panels and grid
+				%> layouts as parents (with uiselectiongroup for exclusivity).
+				%> Parenting to a grid therefore fails on R2025b and older
+				%> with "parent must be a buttongroup". Use a ButtonGroup on
+				%> every release: it is the one parent that works everywhere
+				%> and, unlike a bare grid, it keeps the buttons mutually
+				%> exclusive without extra code.
+				numRadios = length(info.labels);
 				panel = uipanel(mainGrid, 'BorderType', 'none');
 				panel.Layout.Row = currentRow;
 				panel.Layout.Column = 1;
-				numRadios = length(info.labels);
-				innerGrid = uigridlayout(panel, [numRadios, 1]);
-				innerGrid.RowHeight = repmat({'fit'}, 1, numRadios);
-				innerGrid.ColumnWidth = {'1x'};
-				innerGrid.RowSpacing = 2;
-				innerGrid.Padding = [0 0 0 0];
+				panelGrid = uigridlayout(panel, [1, 1]);
+				panelGrid.RowHeight = {'1x'};
+				panelGrid.ColumnWidth = {'1x'};
+				panelGrid.Padding = [0 0 0 0];
+				btnGroup = uibuttongroup(panelGrid, ...
+					'BorderType', 'none', 'Title', '');
 				hRadios = cell(numRadios, 1);
 				for k = 1:numRadios
-					hRadios{k} = uiradiobutton(innerGrid, ...
+					hRadios{k} = uiradiobutton(btnGroup, ...
 						'Text', info.labels{k}, ...
 						'FontName', Opt.fontName, ...
 						'FontSize', Opt.radiobuttonFontSize);
-					hRadios{k}.Layout.Row = k;
-					hRadios{k}.Layout.Column = 1;
 				end
+				%> a ButtonGroup never arranges its children, so stack them
+				%> upwards from the bottom of the group (the row height set in
+				%> step 7 guarantees there is room); SizeChangedFcn cannot help
+				%> here because the figure uses AutoResizeChildren
+				radioRowH = radioRowHeight(Opt);
+				layoutRadios(btnGroup, hRadios, radioRowH);
 				if ~isempty(info.defaultIdx)
 					hRadios{info.defaultIdx(1)}.Value = true;
 				end
@@ -684,5 +702,29 @@ function sout = setdefaultsstruct(s, sdef)
 	sout = sdef;
 	for f = fieldnames(s)'
 		sout.(f{1}) = s.(f{1});
+	end
+end
+
+function h = radioRowHeight(Opt)
+% RADIOROWHEIGHT Pixel height of one row of radio buttons
+%> The font size drives the height, with a little padding either side; the
+%> value sizes the grid row and stacks the buttons inside the ButtonGroup,
+%> so the two always agree.
+	h = max(24, round(Opt.radiobuttonFontSize * 1.9) + 4);
+end
+
+function layoutRadios(bg, btns, rowH)
+% LAYOUTRADIOS Stack radio buttons inside a ButtonGroup
+%> ButtonGroup children live at pixel positions relative to the group and are
+%> never arranged automatically, so stack them from the bottom up: the first
+%> button ends up on top. The positions come from the row height, never from
+%> bg.Position, because a container managed by a grid layout reports a stale
+%> default size until it has been laid out, and positioning against that
+%> default puts the buttons outside the group where they are clipped.
+	w = max(50, bg.Position(3) - 2);
+	n = numel(btns);
+	for k = 1:n
+		y = (n - k) * rowH + 2;
+		btns{k}.Position = [1, y, w, rowH];
 	end
 end

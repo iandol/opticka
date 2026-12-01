@@ -181,6 +181,11 @@ classdef eyelinkAnalysis < analysisCore
 		EYE_NAMES           = {'LEFT','RIGHT','BINOCULAR'};
 		PUPIL               = struct('AREA', 0, 'DIAMETER', 1);
 		MISSING_DATA_VALUE  = -32768;
+		%> the EDF API does not always use MISSING_DATA for gaze that was
+		%> never tracked: some recordings return ~1e8 (the ASC shows '.'),
+		%> with pupil 0. Any coordinate beyond this is treated as missing —
+		%> real gaze is in screen pixels, nowhere near 1e7.
+		NO_DATA_LIMIT       = 1e7;
 	end
 
 	properties (SetAccess = private, GetAccess = private)
@@ -275,6 +280,7 @@ classdef eyelinkAnalysis < analysisCore
 			me.isParsed = false;
 			me.eyeAvailable = -1;
 			me.eyeUsedResolved = -1;
+			normaliseSentinels(me);
 			if isfield(me.raw,'RECORDINGS') && ~isempty(me.raw.RECORDINGS) ...
 					&& isnumeric(me.raw.RECORDINGS(1).sample_rate)
 				me.sampleRate = double(me.raw.RECORDINGS(1).sample_rate);
@@ -329,6 +335,7 @@ classdef eyelinkAnalysis < analysisCore
 					if isfield(me.raw,'FILENAME'); me.raw.FILENAME = me.file; end
 					delete(tmpFile);
 				end
+				normaliseSentinels(me);
 				if isfield(me.raw,'RECORDINGS') && ~isempty(me.raw.RECORDINGS) ...
 						&& isnumeric(me.raw.RECORDINGS(1).sample_rate)
 					me.sampleRate = double(me.raw.RECORDINGS(1).sample_rate);
@@ -363,6 +370,31 @@ classdef eyelinkAnalysis < analysisCore
 			ok = pa > 0;
 			pa(ok) = analysisCore.pupilConversion(pa(ok), me.useDiameter{2}, me.useDiameter{3});
 			me.raw.FSAMPLE.pa = pa;
+		end
+
+		% ===================================================================
+		%> @brief replace the EDF API's no-data sentinel with MISSING_DATA
+		%>
+		%> Gaze the tracker never acquired is not always returned as
+		%> MISSING_DATA (-32768): some recordings carry ~1e8 for the x and y
+		%> of both eyes (the ASC converter prints '.' for the same samples)
+		%> with a pupil of 0. Left alone those values become astronomical
+		%> pixel coordinates and poison means, standard deviations and the
+		%> velocity computation, so they are mapped onto MISSING_DATA which
+		%> every downstream stage already understands.
+		% ===================================================================
+		function normaliseSentinels(me)
+			if ~isfield(me.raw,'FSAMPLE'); return; end
+			flds = {'gx','gy','hx','hy'};
+			for i = 1:numel(flds)
+				if ~isfield(me.raw.FSAMPLE,flds{i}); continue; end
+				v = double(me.raw.FSAMPLE.(flds{i}));
+				bad = abs(v) > me.NO_DATA_LIMIT;
+				if any(bad(:))
+					v(bad) = me.MISSING_DATA_VALUE;
+					me.raw.FSAMPLE.(flds{i}) = v;
+				end
+			end
 		end
 
 		% ===================================================================

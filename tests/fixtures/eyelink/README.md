@@ -35,10 +35,44 @@ To inspect it:
 edf2asc -y monocularLeft500hz.edf     # writes a .asc beside the .edf
 ```
 
-## Binocular fixture
+## binocular500hz.edf
 
-None is bundled: no binocular EDF was available when this suite was written, and
-`asc2edf` is not distributed with the EyeLink SDK, so one cannot be synthesised
-locally. `testRealEDFIfAvailable` reads a binocular EDF from the
-`OPTICKA_EYELINK_EDF` environment variable when one is supplied; if you add one
-here, keep it small and check it the same way.
+A real binocular recording — the counterpart to the monocular fixture, and the
+only bundled file that exercises the per-eye event demultiplexing with real
+tracker data.
+
+| property | value |
+|---|---|
+| tracker | EyeLink II, CL v4.594, `CAMERA_CONFIG: AAA31140.SCD` |
+| sample rate | 500 Hz |
+| eyes recorded | **BOTH** — every `START` block reads `LEFT RIGHT SAMPLES EVENTS` |
+| `RECORDINGS` | 22 entries, `eye = 3` (BOTH), 11 start/stop pairs |
+| samples | 7 237, both eyes present but **~54 % have no gaze** |
+| events | 530, split `eye = 0` (416) and `eye = 1` (114) — one ENDFIX/ENDSACC per eye |
+| trials | 4 `TRIALID` blocks, all flagged `unknown` (no `TRIAL_RESULT`), so the microsaccade pass skips them by design |
+| message | `EYE_USED 2 BINOCULAR`, written by `eyelinkManager` |
+
+Two things it documents that nothing synthetic does:
+
+1. **Per-eye events.** Binocular EDFs carry one fixation/saccade event per eye;
+   without demultiplexing on `FEVENT.eye` the two eyes interleave and every count
+   is wrong. Here L=416 and R=114 events, and `fixationsL`/`fixationsR` come out
+   of the parser with matching per-trial counts.
+2. **The no-data sentinel is not always `MISSING_DATA`.** For the 3 348 samples
+   the tracker never acquired, `edf2asc` writes `.` but the EDF API returns
+   **~1e8** for `gx`/`gy` of both eyes (pupil 0). Left unmasked those become
+   ~10⁸ pixel coordinates that poison means, standard deviations and the velocity
+   estimate. `eyelinkAnalysis.load` maps anything beyond `NO_DATA_LIMIT` (1e7)
+   onto `MISSING_DATA`, which every downstream stage already handles.
+
+Provenance: recorded 2026-12-01 on the CEBSIT setup (subject code `Simulcra`, a
+test session). No identifying strings are embedded in the file — checked with
+`strings` — and it is renamed to drop the subject code.
+
+## Adding another fixture
+
+Keep it small and check it the same way: `edf2asc -y file.edf` then
+`grep '^START' file.asc` shows the recorded eye(s), and
+`eyelinkAnalysis('file',f,'dir',d)` should report `eyeAvailable` matching it.
+`testRealEDFIfAvailable` parses `OPTICKA_EYELINK_EDF` when that environment
+variable is set, so a one-off file can be checked without being committed.

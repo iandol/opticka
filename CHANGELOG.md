@@ -123,6 +123,26 @@
 
 ### Bug Fixes
 
+* **`menuN` radio buttons only worked on R2026b** — a radio button could only
+  be parented to a `ButtonGroup` until R2026b, which added figures, tabs, panels
+  and grid layouts as parents together with the new `uiselectiongroup`; on
+  R2025b and older `uiradiobutton(grid, …)` fails with "parent must be a
+  buttongroup" (the release-specific docs' mention of `GridLayout` refers to
+  where the *button group* may live). The menu now parents the buttons to a
+  `uibuttongroup` on every release, sizes the grid row for the button count
+  (a button group never arranges its own children) and stacks them explicitly.
+  This also fixes single selection: radio buttons parented to a grid are not
+  mutually exclusive, so `find(cellfun(@(r) r.Value, hw))` could return several
+  indices on R2026b.
+* **The EDF API's no-data sentinel is not always `MISSING_DATA`** — gaze the
+  tracker never acquired can come back as **~1e8** in `FSAMPLE.gx/gy` (both
+  eyes, pupil 0) rather than −32768; `edf2asc` prints `.` for the same samples.
+  Only −32768 was masked, so those samples entered the analysis as ~10⁸ pixel
+  coordinates, wrecking means, standard deviations and the velocity estimate
+  used for microsaccade detection. `eyelinkAnalysis.load` now normalises any
+  coordinate beyond `NO_DATA_LIMIT` (1e7) to `MISSING_DATA` before anything else
+  runs, so the existing masking, interpolation (`cleanTrace`) and eye-detection
+  logic all apply.
 * **`edfmex` aborted MATLAB on long EDF paths — fixed by rebuilding the mex.**
   The upstream `edfmex` copied the file name into a fixed 200-byte stack buffer
   and passed `mxGetNumberOfElements+1` as the buffer size to `mxGetString`, so a
@@ -215,14 +235,16 @@
   sample-based fallback when the header is absent), per-eye event
   demultiplexing, both eyes' sample data, right-eye requests on binocular
   files, LEFT-on-RIGHT fallback (with a warning), MISSING_DATA-safe pupil
-  conversion and the three microsaccade modes. The suite also loads a real
-  recording bundled at `tests/fixtures/eyelink/monocularLeft500hz.edf` — a
-  500 Hz EyeLink II session (24 blocks, 22 trials) that only saved the LEFT eye,
-  which exercises `edfmex`, `RECORDINGS` detection and the "BINOCULAR requested,
-  one eye recorded" fallback on genuine tracker data — and checks the long-name
-  fallback in `load`. `testRealEDFIfAvailable` additionally parses a binocular
-  EDF when `OPTICKA_EYELINK_EDF` is set, since no binocular EDF was available
-  to bundle.
+  conversion and the three microsaccade modes. Two real recordings are bundled
+  in `tests/fixtures/eyelink`: `monocularLeft500hz.edf` (500 Hz EyeLink II,
+  24 blocks, 22 trials, LEFT only) drives `edfmex`, `RECORDINGS` detection and
+  the "BINOCULAR requested, one eye recorded" fallback, while
+  `binocular500hz.edf` (11 blocks, `RECORDINGS.eye = 3`, 530 events split 416/114
+  between the eyes, `EYE_USED 2 BINOCULAR` in the file) covers per-eye event
+  demultiplexing, both-eye trial data, the right-eye request and the no-data
+  sentinel. The suite also checks the long-name fallback in `load`.
+  `testRealEDFIfAvailable` defaults to the binocular fixture and parses another
+  real EDF when `OPTICKA_EYELINK_EDF` points at one.
 * New CI-safe `AnimationManagerTest` cases exercise the dyn4j engine without a
   PTB window (`step(am, 1, false)`): gravity integration, constant velocity,
   collision detection, `editBody`, `rmBody`, world bounds, shape mapping and
