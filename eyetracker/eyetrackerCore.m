@@ -44,6 +44,14 @@
 %> a reward systems during calibration / validation to improve subject
 %> performance compared to the eyelink toolbox alone.
 %>
+%> BINOCULAR SUPPORT: eyeUsed records the eye(s) in use with the EyeLink
+%> identifiers LEFT_EYE (0), RIGHT_EYE (1) or BINOCULAR (2); eyeAvailable
+%> records what the tracker reports. In binocular mode xLeft/yLeft/pupilLeft
+%> and xRight/yRight/pupilRight carry both eyes, while x/y/pupil follow the
+%> primary (left) eye and fall back to the other eye when its sample is
+%> missing; isBlinkLeft/isBlinkRight report each eye separately and isBlink is
+%> true only when the eye being used has no valid sample.
+%>
 %> Copyright ©2014-2023 Ian Max Andolina — released: LGPL3, see LICENCE.md
 % ========================================================================
 classdef eyetrackerCore < optickaCore
@@ -141,6 +149,25 @@ classdef eyetrackerCore < optickaCore
 		y						= []
 		%> pupil size
 		pupil					= []
+		%> left eye gaze X position in degrees, filled for binocular recordings
+		xLeft					= []
+		%> left eye gaze Y position in degrees, filled for binocular recordings
+		yLeft					= []
+		%> left eye pupil size, filled for binocular recordings
+		pupilLeft				= []
+		%> right eye gaze X position in degrees, filled for binocular recordings
+		xRight					= []
+		%> right eye gaze Y position in degrees, filled for binocular recordings
+		yRight					= []
+		%> right eye pupil size, filled for binocular recordings
+		pupilRight				= []
+		%> was the left eye invalid in the last sample (blink or not tracked)?
+		isBlinkLeft				= false
+		%> was the right eye invalid in the last sample (blink or not tracked)?
+		isBlinkRight			= false
+		%> which eyes the tracker reports as available: 0=LEFT_EYE, 1=RIGHT_EYE,
+		%> 2=BINOCULAR, -1=unknown. These are the Eyelink eye identifiers.
+		eyeAvailable			= -1
 		%> last isFixated true/false result
 		isFix					= false
 		%> did the fixInit test fail or not?
@@ -199,7 +226,9 @@ classdef eyetrackerCore < optickaCore
 		flipTick				= 0
 		%> currentSample template
 		sampleTemplate struct	= struct('raw',[],'time',NaN,'timeD',NaN,'gx',NaN,'gy',NaN,...
-									'pa',NaN,'valid',false)
+									'pa',NaN,'valid',false,'gxLeft',NaN,'gyLeft',NaN,...
+									'paLeft',NaN,'validLeft',false,'gxRight',NaN,'gyRight',NaN,...
+									'paRight',NaN,'validRight',false)
 		ppd_					= 36
 		% these are used to test strict fixation
 		fixN double				= 0
@@ -316,9 +345,11 @@ classdef eyetrackerCore < optickaCore
 			if removeHistory
 				resetFixationHistory(me);
 			end
-			me.isFix				= false;
-			me.isBlink				= false;
-			me.isExclusion			= false;
+			me.isFix					= false;
+			me.isBlink					= false;
+			me.isBlinkLeft				= false;
+			me.isBlinkRight				= false;
+			me.isExclusion				= false;
 			me.isInitFail			= false;
 			me.flipTick				= 0;
 			if me.verbose

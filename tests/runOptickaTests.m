@@ -40,6 +40,7 @@ function runOptickaTests(varargin)
 %>   DiscStimulusTest           - discStimulus property & PTB tests
 %>   DotlineStimulusTest        - dotlineStimulus dot-line texture tests
 %>   DotsStimulusTest           - dotsStimulus coherence/density tests
+%>   EyelinkAnalysisTest        - EDF eye selection (LEFT/RIGHT/BINOCULAR) parsing tests
 %>   EyetrackerCoreTest         - eyetrackerCore/eyelinkManager dummy mode tests
 %>   FixationCrossStimulusTest  - fixationCrossStimulus property & PTB tests
 %>   GaborStimulusTest          - gaborStimulus procedural gabor tests

@@ -1,9 +1,19 @@
 % ========================================================================
 %> @brief eyelinkAnalysis offers a set of methods to load, parse & plot raw EDF files. It
 %> understands opticka trials (where EDF messages TRIALID start a trial and TRIAL_RESULT
-%> ends a trial by default) so can parse eye data and plot it for trial groups. You
-%> can also manually find microsaccades, and perform ROI/TOI filtering on the eye
+%> ends a trial by default) so can parse eye data and plot it for trial groups.
+%> You can also manually find microsaccades, and perform ROI/TOI filtering on the eye
 %> movements.
+%>
+%> BINOCULAR SUPPORT: eyeUsed selects which eye(s) are analysed, using the EyeLink
+%> identifiers LEFT_EYE (0), RIGHT_EYE (1) or BINOCULAR (2, the default). For a
+%> binocular EDF both eyes are parsed into gxL/gyL/paL and gxR/gyR/paR, the
+%> per-eye fixation and saccade events into fixationsL/fixationsR and
+%> saccadesL/saccadesR (binocular EDFs contain one event per eye), and
+%> microsaccades are detected per eye with the coincident events pooled by
+%> binsacc/saccpar. The summary fields (gx, gy, pa, fixations, saccades) follow
+%> the primary eye, LEFT unless only the right eye was recorded, so existing
+%> analysis code keeps working unchanged.
 %>
 %> Copyright ©2014-2022 Ian Max Andolina — released: LGPL3, see LICENCE.md
 % ========================================================================
@@ -14,6 +24,17 @@ classdef eyelinkAnalysis < analysisCore
 		file char									= ''
 		%> directory
 		dir char									= ''
+		%> eye(s) to analyse, using the EyeLink eye identifiers:
+		%> 0 = LEFT_EYE, 1 = RIGHT_EYE and 2 = BINOCULAR. BINOCULAR is
+		%> the default: both eyes are analysed when the EDF contains both,
+		%> falling back to the single recorded eye for monocular EDFs.
+		%>
+		%> The summary trial fields (gx, gy, pa, fixations, saccades)
+		%> follow the left eye when both eyes are analysed (the right eye
+		%> when only the right eye was recorded), while the per-eye fields
+		%> (gxL/gxR, gyL/gyR, fixationsL/fixationsR, ...) always carry
+		%> both eyes.
+		eyeUsed double								= 2
 		%> which EDF message contains the trial start tag
 		trialStartMessageName char					= 'TRIALID'
 		%> which EDF message contains the variable name or value
@@ -85,6 +106,13 @@ classdef eyelinkAnalysis < analysisCore
 	properties (SetAccess = private, GetAccess = public)
 		%> have we parsed the EDF yet?
 		isParsed logical							= false
+		%> eye(s) physically present in the EDF, using the EyeLink eye
+		%> identifiers: 0 = LEFT_EYE, 1 = RIGHT_EYE, 2 = BINOCULAR
+		%> (both eyes recorded) or -1 if not yet known.
+		eyeAvailable double							= -1
+		%> eye(s) actually analysed, after resolving eyeUsed against
+		%> eyeAvailable: 0 = LEFT_EYE, 1 = RIGHT_EYE or 2 = BINOCULAR
+		eyeUsedResolved double						= -1
 		%> sample rate
 		sampleRate double							= 250
 		%> raw data
@@ -143,7 +171,14 @@ classdef eyelinkAnalysis < analysisCore
 			'INPUTEVENT', int16(28), ...  % /* change of input port */
 			'LOST_DATA_EVENT', hex2dec('3F'));   %/* NEW: Event flags gap in data stream */
 		RECORDING_STATES    = struct('START', 1, 'END', 0);
-		EYES                = struct('LEFT', 1, 'RIGHT', 2, 'BINOCULAR', 3);
+		%> EyeLink eye identifiers, exactly as defined in eye_data.h and
+		%> returned by Eyelink('EyeAvailable'). They are 0-based, so the
+		%> MATLAB row index into a per-eye array (FSAMPLE.gx) is eye + 1.
+		%> Note that RECORDINGS.eye uses a different 1-based encoding:
+		%> 1 = LEFT, 2 = RIGHT, 3 = BOTH.
+		EYES                = struct('LEFT', 0, 'RIGHT', 1, 'BINOCULAR', 2);
+		%> human readable eye names, index with eye + 1
+		EYE_NAMES           = {'LEFT','RIGHT','BINOCULAR'};
 		PUPIL               = struct('AREA', 0, 'DIAMETER', 1);
 		MISSING_DATA_VALUE  = -32768;
 	end
@@ -156,15 +191,18 @@ classdef eyelinkAnalysis < analysisCore
 			'trialStartMessageName', 'variableMessageName', 'trialEndMessage', 'file', 'dir', ...
 			'verbose', 'pixelsPerCm', 'distance', 'xCenter', 'yCenter', 'rtStartMessage', 'minSaccadeDistance', ...
 			'rtEndMessage', 'trialOverride', 'rtDivision', 'rtLimits', 'tS', 'ROI', 'TOI', 'VFAC', 'MINDUR',...
-			'baselineWindow','measureRange','plotRange'}
+			'baselineWindow','measureRange','plotRange','eyeUsed','useDiameter','resolution'}
 		trialsTemplate = {'variable','variableMessageName','idx','correctedIndex','time',...
 			'times','gx','gy','hx','hy','pa',...
+			'gxL','gyL','paL','hxL','hyL','gxR','gyR','paR','hxR','hyR',...
 			'rt','rtoverride','fixations','nfix','saccades','nsacc','saccadeTimes',...
+			'fixationsL','fixationsR','saccadesL','saccadesR','nfixL','nfixR','nsaccL','nsaccR',...
 			'firstSaccade','uuid','result','correct','breakFix','incorrect','unknown',...
 			'messages','sttime','entime','totaltime','startsampletime','endsampletime',...
 			'timeRange','rtstarttime','rtstarttimeOLD','rtendtime','synctime','deltaT',...
-			'rttime','msacc','sampleSaccades',...
-			'microSaccades','radius'}
+			'rttime','msacc','msaccL','msaccR','sampleSaccades',...
+			'microSaccades','microSaccadesL','microSaccadesR','radius','radiusL','radiusR',...
+			'dataL','dataR','binocSaccades','monocularL','monocularR'}
 	end
 
 	methods
@@ -221,6 +259,35 @@ classdef eyelinkAnalysis < analysisCore
 		%> @param
 		%> @return
 		% ===================================================================
+		function setRaw(me, raw)
+		%> @fn setRaw
+		%> @brief inject an edfmex-style data structure instead of reading
+		%> an EDF file. Useful to re-analyse cached data or to unit test
+		%> the parser with synthetic data.
+		%>
+		%> @param raw structure with FSAMPLE, FEVENT, RECORDINGS and HEADER
+		% ===================================================================
+			if ~isstruct(raw) || ~isfield(raw,'FSAMPLE') || ~isfield(raw,'FEVENT')
+				warning('eyelinkAnalysis:setRaw', 'raw must contain FSAMPLE and FEVENT');
+				return
+			end
+			me.raw = raw;
+			me.isParsed = false;
+			me.eyeAvailable = -1;
+			me.eyeUsedResolved = -1;
+			if isfield(me.raw,'RECORDINGS') && ~isempty(me.raw.RECORDINGS) ...
+					&& isnumeric(me.raw.RECORDINGS(1).sample_rate)
+				me.sampleRate = double(me.raw.RECORDINGS(1).sample_rate);
+			end
+			detectAvailableEyes(me);
+		end
+
+		% ===================================================================
+		%> @brief
+		%>
+		%> @param
+		%> @return
+		% ===================================================================
 		function load(me,force)
 			if ~exist('force','var');force=false;end
 			if isempty(me.file)
@@ -231,20 +298,71 @@ classdef eyelinkAnalysis < analysisCore
 			if isempty(me.raw) || force == true
 				oldpath = pwd;
 				cd(me.dir)
-				me.raw = edfmex(me.file);
-				if isnumeric(me.raw.RECORDINGS(1).sample_rate)
-					me.sampleRate = double(me.raw.RECORDINGS(1).sample_rate);
-				end
-				if me.useDiameter{1} == true
-					fprintf('<strong>:#:</strong> Correcting pupil size using %.2f for a artificial size of %.2fmm\n',me.useDiameter{2}, me.useDiameter{3});
-					for jj = 1: size(me.raw.FSAMPLE.pa,1)
-						me.raw.FSAMPLE.pa(jj,:) = analysisCore.pupilConversion(me.raw.FSAMPLE.pa(jj,:), me.useDiameter{2}, me.useDiameter{3});
+				%> edfmex used to copy the name it is given into a fixed-size
+				%> buffer, aborting MATLAB ("stack smashing detected") for long
+				%> paths. The mex shipped here was rebuilt from patched upstream
+				%> source (UT-VisionMotionDecision/edfmex, see CHANGELOG), but
+				%> older binaries are not, so hand a long name to a short
+				%> symlink: O(1) and it never copies a large EDF
+				fname = me.file;
+				tmpFile = '';
+				if numel(fname) > 90
+					%> the link target must be absolute: a relative target
+					%> resolves against /tmp, not the current folder
+					srcPath = fullfile(me.dir,fname);
+					if exist(srcPath,'file') ~= 2; srcPath = fname; end
+					tmpFile = [tempname '.edf'];
+					if isunix
+						ok = system(sprintf('ln -sf "%s" "%s"', srcPath, tmpFile)) == 0;
+					else
+						ok = copyfile(srcPath, tmpFile);
+					end
+					if ok
+						fname = tmpFile;
+					else
+						tmpFile = '';
 					end
 				end
+				me.raw = edfmex(fname);
+				if ~isempty(tmpFile)
+					%> keep the real name in the returned structure
+					if isfield(me.raw,'FILENAME'); me.raw.FILENAME = me.file; end
+					delete(tmpFile);
+				end
+				if isfield(me.raw,'RECORDINGS') && ~isempty(me.raw.RECORDINGS) ...
+						&& isnumeric(me.raw.RECORDINGS(1).sample_rate)
+					me.sampleRate = double(me.raw.RECORDINGS(1).sample_rate);
+				end
+				%> work out which eye(s) this EDF contains and resolve
+				%> the requested eyeUsed against what is available
+				detectAvailableEyes(me);
+				convertPupil(me);
 				fprintf('\n');
 				cd(oldpath)
 			end
 			fprintf('<strong>:#:</strong> Loading Raw EDF Data took <strong>%.2f secs</strong>\n',toc(tmain));
+		end
+
+		% ===================================================================
+		%> @brief convert pupil area to an estimated diameter in mm using
+		%> the calibration values in me.useDiameter. Only real pupil values
+		%> are converted: MISSING_DATA (-32768) and zero pupil samples
+		%> during a blink are left untouched, otherwise sqrt() would return
+		%> complex numbers.
+		% ===================================================================
+		function convertPupil(me)
+			if isempty(me.useDiameter) || ~me.useDiameter{1}
+				return
+			end
+			if ~isfield(me.raw,'FSAMPLE') || ~isfield(me.raw.FSAMPLE,'pa')
+				return
+			end
+			fprintf('<strong>:#:</strong> Correcting pupil size using %.2f for a artificial size of %.2fmm\n', ...
+				me.useDiameter{2}, me.useDiameter{3});
+			pa = double(me.raw.FSAMPLE.pa);
+			ok = pa > 0;
+			pa(ok) = analysisCore.pupilConversion(pa(ok), me.useDiameter{2}, me.useDiameter{3});
+			me.raw.FSAMPLE.pa = pa;
 		end
 
 		% ===================================================================
@@ -390,33 +508,44 @@ classdef eyelinkAnalysis < analysisCore
 		% ===================================================================
 		function plotRaw(me)
 			if isempty(me.raw); return; end
-			sample = me.raw.FSAMPLE.gx(:,100); %check which eye
-			if sample(1) == -32768 %only use right eye if left eye data is not present
-				eyeUsed = 2; %right eye index for FSAMPLE.gx;
-			else
-				eyeUsed = 1; %left eye index
-			end
+			%> make sure we know which eye(s) this file contains
+			if me.eyeAvailable < 0; detectAvailableEyes(me); else; resolveEye(me); end
 			t = double(me.raw.FSAMPLE.time - me.raw.FSAMPLE.time(1));
 			t = t / 1e3;
-			gx = me.raw.FSAMPLE.gx(eyeUsed,:);
-			gy = me.raw.FSAMPLE.gy(eyeUsed,:);
-			pa = me.raw.FSAMPLE.pa(eyeUsed,:);
+			%> FSAMPLE rows are 1 = LEFT_EYE, 2 = RIGHT_EYE
+			gxL = double(me.raw.FSAMPLE.gx(me.EYES.LEFT + 1,:));
+			gyL = double(me.raw.FSAMPLE.gy(me.EYES.LEFT + 1,:));
+			paL = double(me.raw.FSAMPLE.pa(me.EYES.LEFT + 1,:));
+			gxR = double(me.raw.FSAMPLE.gx(me.EYES.RIGHT + 1,:));
+			gyR = double(me.raw.FSAMPLE.gy(me.EYES.RIGHT + 1,:));
+			paR = double(me.raw.FSAMPLE.pa(me.EYES.RIGHT + 1,:));
+			%> hide MISSING_DATA so the traces stay in a sensible range
+			gxL(gxL == me.MISSING_DATA_VALUE) = NaN;
+			gyL(gyL == me.MISSING_DATA_VALUE) = NaN;
+			paL(paL == me.MISSING_DATA_VALUE) = NaN;
+			gxR(gxR == me.MISSING_DATA_VALUE) = NaN;
+			gyR(gyR == me.MISSING_DATA_VALUE) = NaN;
+			paR(paR == me.MISSING_DATA_VALUE) = NaN;
+			binoc = me.eyeAvailable == me.EYES.BINOCULAR;
 			handle=figure('Name',me.raw.FILENAME,'Color',[1 1 1],'NumberTitle','off',...
 				'Papertype','a4','PaperUnits','centimeters',...
 				'PaperOrientation','landscape');
 			figpos(1,[0.95 0.75],1,'%');
 			p = tiledlayout(4,1,'TileSpacing','compact','Padding','compact');
 			ax(1) = nexttile;
-			plot(t,gx);
+			plot(t,gxL,'k'); hold on;
+			if binoc; plot(t,gxR,'r'); legend({'LEFT','RIGHT'}); end
 			axis tight
 			title(me.raw.FILENAME,'Interpreter','none')
 			ylabel('X Position');
 			ax(2) = nexttile;
-			plot(t,gy);
+			plot(t,gyL,'k'); hold on;
+			if binoc; plot(t,gyR,'r'); end
 			axis tight
 			ylabel('Y Position');
 			ax(3) = nexttile;
-			plot(t,pa);
+			plot(t,paL,'k'); hold on;
+			if binoc; plot(t,paR,'r'); end
 			axis tight
 			ylabel('Pupil');
 			xlabel('Time (s)');
@@ -573,16 +702,39 @@ classdef eyelinkAnalysis < analysisCore
 				
 				if me.downSample && me.sampleRate > 500
 					ds = floor(me.sampleRate/200);
-					idx = circshift(logical(mod(1:length(tp), ds)), -(ds-1)); %downsample every N as less points to draw
-					tp(idx) = [];
-					xp(idx) = [];
-					yp(idx) = [];
-					pupilPlot(idx) = [];
+					drop = circshift(logical(mod(1:length(tp), ds)), -(ds-1)); %downsample every N as less points to draw
+					tp(drop) = [];
+					xp(drop) = [];
+					yp(drop) = [];
+					pupilPlot(drop) = [];
+				else
+					drop = false(size(tp));
+				end
+
+				%> when both eyes were recorded, overlay the right eye as a
+				%> dashed line in the same colour so the two traces can be
+				%> compared directly
+				if me.eyeAvailable == me.EYES.BINOCULAR
+					xaR = thisTrial.gxR / me.ppd_;
+					yaR = thisTrial.gyR / me.ppd_;
+					xaR(xaR < -lim) = NaN; xaR(xaR > lim) = NaN;
+					yaR(yaR < -lim) = NaN; yaR(yaR > lim) = NaN;
+					xpR = xaR(ip);
+					ypR = yaR(ip);
+					pupilR = thisTrial.paR(ip);
+					xpR(drop) = []; ypR(drop) = []; pupilR(drop) = [];
+				else
+					xpR = []; ypR = []; pupilR = [];
 				end
 
 				ax = nexttile(1);
 				hold on;
 				plot(xp, yp,'k-','Color',c,'LineWidth',1,'UserData',[thisTrial.idx thisTrial.correctedIndex thisTrial.variable],'ButtonDownFcn', @clickMe);
+				if ~isempty(xpR)
+					%> right eye overlay for binocular files
+					plot(xpR, ypR,'k--','Color',c,'LineWidth',0.75, ...
+						'UserData',[thisTrial.idx thisTrial.correctedIndex thisTrial.variable],'ButtonDownFcn', @clickMe);
+				end
 				if isfield(thisTrial,'microSaccades') & ~isnan(thisTrial.microSaccades) & ~isempty(thisTrial.microSaccades)
 					for jj = 1: length(thisTrial.microSaccades)
 						if thisTrial.microSaccades(jj) >= me.plotRange(1) && thisTrial.microSaccades(jj) <= me.plotRange(2)
@@ -599,6 +751,11 @@ classdef eyelinkAnalysis < analysisCore
 					'MarkerFaceColor',c,'UserData',[thisTrial.idx thisTrial.correctedIndex thisTrial.variable],'ButtonDownFcn', @clickMe);
 				plot(tp,abs(yp),'k.-','Color',c,'MarkerSize',3,'MarkerEdgeColor',c,...
 					'MarkerFaceColor',c,'UserData',[thisTrial.idx thisTrial.correctedIndex thisTrial.variable],'ButtonDownFcn', @clickMe);
+				if ~isempty(xpR)
+					%> right eye overlay for binocular files
+					plot(tp,abs(xpR),'--','Color',c,'LineWidth',0.75);
+					plot(tp,abs(ypR),':','Color',c,'LineWidth',0.75);
+				end
 				maxv = max([maxv, max(abs(xp)), max(abs(yp))]) + 0.1;
 				if isfield(thisTrial,'microSaccades') & ~isnan(thisTrial.microSaccades) & ~isempty(thisTrial.microSaccades)
 					if any(thisTrial.microSaccades >= me.plotRange(1) & thisTrial.microSaccades <= me.plotRange(2))
@@ -633,6 +790,10 @@ classdef eyelinkAnalysis < analysisCore
 				ax = nexttile(6);
 				hold on;
 				plot(tp,pupilPlot,'Color',c, 'UserData',[thisTrial.idx thisTrial.correctedIndex thisTrial.variable],'ButtonDownFcn', @clickMe);
+				if ~isempty(pupilR)
+					%> right eye pupil for binocular files
+					plot(tp,pupilR,'--','Color',c,'LineWidth',0.75);
+				end
 				
 				idxt = find(t >= t1 & t <= t2);
 
@@ -817,6 +978,18 @@ classdef eyelinkAnalysis < analysisCore
 				me.ROIInfo(i).times = times;
 				me.ROIInfo(i).r = r;
 				me.ROIInfo(i).within = within;
+				if me.eyeAvailable == me.EYES.BINOCULAR
+					%> same ROI test for the right eye
+					xr = me.trials(i).gxR / me.ppd_;
+					yr = me.trials(i).gyR / me.ppd_;
+					xr = xr(idx); yr = yr(idx);
+					rr = sqrt((xr - fixationX).^2 + (yr - fixationY).^2);
+					me.ROIInfo(i).xR = xr;
+					me.ROIInfo(i).yR = yr;
+					me.ROIInfo(i).rR = rr;
+					me.ROIInfo(i).withinR = find(rr < fixationRadius);
+					me.ROIInfo(i).enteredROIR = any(rr < fixationRadius);
+				end
 				me.ROIInfo(i).correct = me.trials(i).correct;
 				me.ROIInfo(i).breakFix = me.trials(i).breakFix;
 				me.ROIInfo(i).incorrect = me.trials(i).incorrect;
@@ -875,6 +1048,18 @@ classdef eyelinkAnalysis < analysisCore
 				me.TOIInfo(i).y = y;
 				me.TOIInfo(i).r = r;
 				me.TOIInfo(i).within = within;
+				if me.eyeAvailable == me.EYES.BINOCULAR
+					%> same TOI test for the right eye
+					xr = me.trials(i).gxR / me.ppd_;
+					yr = me.trials(i).gyR / me.ppd_;
+					xr = xr(idx); yr = yr(idx);
+					rr = sqrt((xr - fixationX).^2 + (yr - fixationY).^2);
+					me.TOIInfo(i).xR = xr;
+					me.TOIInfo(i).yR = yr;
+					me.TOIInfo(i).rR = rr;
+					me.TOIInfo(i).withinR = find(rr <= fixationRadius);
+					me.TOIInfo(i).isTOIR = length(me.TOIInfo(i).withinR) == length(rr);
+				end
 				me.TOIInfo(i).correct = me.trials(i).correct;
 				me.TOIInfo(i).breakFix = me.trials(i).breakFix;
 				me.TOIInfo(i).incorrect = me.trials(i).incorrect;
@@ -1264,7 +1449,21 @@ classdef eyelinkAnalysis < analysisCore
 	%=======================================================================
 	methods (Static = true) %------------------STATIC METHODS
 	%=======================================================================
-		
+
+		% ===================================================================
+		%> @brief human readable name for an EyeLink eye identifier
+		%>
+		%> @param eye 0 = LEFT_EYE, 1 = RIGHT_EYE, 2 = BINOCULAR
+		%> @return name 'LEFT', 'RIGHT', 'BINOCULAR' or 'UNKNOWN'
+		% ===================================================================
+		function name = eyeName(eye)
+			if isnumeric(eye) && isscalar(eye) && eye >= 0 && eye <= 2
+				name = eyelinkAnalysis.EYE_NAMES{eye + 1};
+			else
+				name = 'UNKNOWN';
+			end
+		end
+	
 		% ===================================================================
 		%> @brief we also collect eye position within the main PTB loop (sampled at every
 		%> screen refresh) and this is a lower resolution backup of the eye position data if we
@@ -1462,13 +1661,15 @@ classdef eyelinkAnalysis < analysisCore
 
 			me.ppd; %faster to cache this now (dependent property sets ppd_ too)
 
-			sample = me.raw.FSAMPLE.gx(:,100); %check which eye
-			if sample(1) == -32768 %only use right eye if left eye data is not present
-				eyeUsed = 2; %right eye index for FSAMPLE.gx;
+			%> make sure the requested eye(s) match what the EDF contains,
+			%> then work out which eye fills the summary trial fields
+			if me.eyeAvailable < 0
+				detectAvailableEyes(me);
 			else
-				eyeUsed = 1; %left eye index
+				resolveEye(me);
 			end
-			
+			primary = me.primaryEye;
+
 			FEVENTN = length(me.raw.FEVENT);
 			pb = textprogressbar(FEVENTN, 'startmsg', 'Parsing Eyelink Events: ',...
 				'showactualnum', true,'updatestep', round(FEVENTN/(FEVENTN/20)));
@@ -1502,6 +1703,18 @@ classdef eyelinkAnalysis < analysisCore
 						continue
 					end
 					
+					eyes = regexpi(evt.message,'^EYE_USED (?<n>[0-2])','names');
+					if ~isempty(eyes) && ~isempty(eyes.n)
+						%> eyelinkManager writes EYE_USED <0/1/2> <LEFT/RIGHT/BINOCULAR>
+						%> into the EDF, use it if the recording header did
+						%> not already tell us which eyes are present
+						if me.eyeAvailable < 0
+							me.eyeAvailable = str2double(eyes.n);
+							resolveEye(me);
+						end
+						continue
+					end
+
 					ms = regexpi(evt.message,'^(?<t>FRAMERATE|DISPLAY_PPD|DISPLAY_DISTANCE|DISPLAY_PIXELSPERCM) (?<n>\d+)','names');
 					if ~isempty(ms) && ~isempty(ms.t) && ~isempty(ms.n)
 						switch ms.t
@@ -1566,11 +1779,11 @@ classdef eyelinkAnalysis < analysisCore
 						
 						if evt.type == me.EVENT_TYPES.ENDFIX
 							fixa = [];
-							if isempty(thisTrial.fixations)
-								fix = 1;
-							else
-								fix = length(thisTrial.fixations)+1;
-							end
+							%> a binocular EDF contains one fixation event per
+							%> eye, so demultiplex on evt.eye into per-eye
+							%> lists and only add to the summary list when the
+							%> event belongs to the primary eye
+							evEye = me.eventEye(evt, primary);
 							if thisTrial.rt == true
 								rel = thisTrial.rtstarttime;
 								fixa.rt = true;
@@ -1578,6 +1791,7 @@ classdef eyelinkAnalysis < analysisCore
 								rel = thisTrial.sttime;
 								fixa.rt = false;
 							end
+							fixa.eye = evEye;
 							fixa.n = eventN;
 							fixa.ppd = me.ppd_;
 							fixa.sttime = double(evt.sttime);
@@ -1592,23 +1806,38 @@ classdef eyelinkAnalysis < analysisCore
 							[fixa.theta, fixa.rho]	= cart2pol(fixa.x, fixa.y);
 							fixa.theta = me.rad2ang(fixa.theta);
 
-							if fix == 1
-								thisTrial.fixations = fixa;
+							if evEye == me.EYES.LEFT
+								if isempty(thisTrial.fixationsL)
+									thisTrial.fixationsL = fixa;
+								else
+									thisTrial.fixationsL(end+1) = fixa;
+								end
+								thisTrial.nfixL = numel(thisTrial.fixationsL);
 							else
-								thisTrial.fixations(fix) = fixa;
+								if isempty(thisTrial.fixationsR)
+									thisTrial.fixationsR = fixa;
+								else
+									thisTrial.fixationsR(end+1) = fixa;
+								end
+								thisTrial.nfixR = numel(thisTrial.fixationsR);
 							end
-							thisTrial.nfix = fix;
+							if evEye == primary
+								if isempty(thisTrial.fixations)
+									thisTrial.fixations = fixa;
+								else
+									thisTrial.fixations(end+1) = fixa;
+								end
+								thisTrial.nfix = numel(thisTrial.fixations);
+							end
 							eventN = eventN + 1;
 							continue
 						end
 
 						if evt.type == me.EVENT_TYPES.ENDSACC % strcmpi(evt.codestring,'ENDSACC')
 							sacc = [];
-							if isempty(thisTrial.saccades)
-								nsacc = 1;
-							else
-								nsacc = length(thisTrial.saccades)+1;
-							end
+							%> as for fixations, one saccade event per eye in
+							%> binocular EDFs
+							evEye = me.eventEye(evt, primary);
 							if thisTrial.rt == true
 								rel = thisTrial.rtstarttime;
 								sacc.rt = true;
@@ -1616,6 +1845,7 @@ classdef eyelinkAnalysis < analysisCore
 								rel = thisTrial.sttime;
 								sacc.rt = false;
 							end
+							sacc.eye = evEye;
 							sacc.n = eventN;
 							sacc.ppd = me.ppd_;
 							sacc.sttime = double(evt.sttime);
@@ -1633,12 +1863,29 @@ classdef eyelinkAnalysis < analysisCore
 							if sacc.rho > me.minSaccadeDistance; sacc.microSaccade = false;
 							else sacc.microSaccade = true; end
 
-							if nsacc == 1
-								thisTrial.saccades = sacc;
+							if evEye == me.EYES.LEFT
+								if isempty(thisTrial.saccadesL)
+									thisTrial.saccadesL = sacc;
+								else
+									thisTrial.saccadesL(end+1) = sacc;
+								end
+								thisTrial.nsaccL = numel(thisTrial.saccadesL);
 							else
-								thisTrial.saccades(nsacc) = sacc;
+								if isempty(thisTrial.saccadesR)
+									thisTrial.saccadesR = sacc;
+								else
+									thisTrial.saccadesR(end+1) = sacc;
+								end
+								thisTrial.nsaccR = numel(thisTrial.saccadesR);
 							end
-							thisTrial.nsacc = nsacc;
+							if evEye == primary
+								if isempty(thisTrial.saccades)
+									thisTrial.saccades = sacc;
+								else
+									thisTrial.saccades(end+1) = sacc;
+								end
+								thisTrial.nsacc = numel(thisTrial.saccades);
+							end
 							eventN = eventN + 1;
 							continue
 						end
@@ -1649,25 +1896,7 @@ classdef eyelinkAnalysis < analysisCore
 								me.raw.FSAMPLE.time <= thisTrial.endsampletime;
 
 							if any(idx)
-								thisTrial.times = double(me.raw.FSAMPLE.time(idx));
-								thisTrial.times = thisTrial.times - thisTrial.rtstarttime;
-								thisTrial.timeRange = [thisTrial.times(1) thisTrial.times(end)];
-								if me.sampleRate == 2000
-									evenidx=fliplr(logical(mod(1:length(thisTrial.times),2)));
-									thisTrial.times(evenidx) = thisTrial.times(evenidx) + 0.5;
-								end
-
-								thisTrial.gx = me.raw.FSAMPLE.gx(eyeUsed, idx);
-								thisTrial.gx = thisTrial.gx - me.display(1)/2;
-	
-								thisTrial.gy = me.raw.FSAMPLE.gy(eyeUsed, idx);
-								thisTrial.gy = thisTrial.gy - me.display(2)/2;
-	
-								thisTrial.hx = me.raw.FSAMPLE.hx(eyeUsed, idx);
-	
-								thisTrial.hy = me.raw.FSAMPLE.hy(eyeUsed, idx);
-	
-								thisTrial.pa = me.raw.FSAMPLE.pa(eyeUsed, idx);
+								thisTrial = fillSampleData(me, thisTrial, idx);
 							end
 							
 							if thisTrial.rt && ~isempty(thisTrial.fixations)
@@ -1827,25 +2056,7 @@ classdef eyelinkAnalysis < analysisCore
 								idx = me.raw.FSAMPLE.time >= thisTrial.startsampletime & ...
 									me.raw.FSAMPLE.time <= thisTrial.endsampletime;
 
-								thisTrial.times = double(me.raw.FSAMPLE.time(idx));
-								thisTrial.times = thisTrial.times - thisTrial.rtstarttime;
-								thisTrial.timeRange = [thisTrial.times(1) thisTrial.times(end)];
-								if me.sampleRate == 2000
-									evenidx=fliplr(logical(mod(1:length(thisTrial.times),2)));
-									thisTrial.times(evenidx) = thisTrial.times(evenidx) + 0.5;
-								end
-
-								thisTrial.gx = me.raw.FSAMPLE.gx(eyeUsed, idx);
-								thisTrial.gx = thisTrial.gx - me.display(1)/2;
-
-								thisTrial.gy = me.raw.FSAMPLE.gy(eyeUsed, idx);
-								thisTrial.gy = thisTrial.gy - me.display(2)/2;
-
-								thisTrial.hx = me.raw.FSAMPLE.hx(eyeUsed, idx);
-
-								thisTrial.hy = me.raw.FSAMPLE.hy(eyeUsed, idx);
-
-								thisTrial.pa = me.raw.FSAMPLE.pa(eyeUsed, idx);
+								thisTrial = fillSampleData(me, thisTrial, idx);
 							end
 							if tri == 1
 								me.trials = thisTrial;
@@ -2026,6 +2237,156 @@ classdef eyelinkAnalysis < analysisCore
 		end
 
 		% ===================================================================
+		%> @brief work out which eye(s) the EDF contains, then resolve the
+		%> requested me.eyeUsed against them.
+		%>
+		%> RECORDINGS.eye uses the 1-based EDF encoding 1 = LEFT, 2 = RIGHT,
+		%> 3 = BOTH, which is NOT the same as the EyeLink
+		%> LEFT_EYE/RIGHT_EYE/BINOCULAR identifiers (0/1/2).
+		% ===================================================================
+		function detectAvailableEyes(me)
+			eye = -1;
+			if isfield(me.raw,'RECORDINGS') && ~isempty(me.raw.RECORDINGS)
+				e = double([me.raw.RECORDINGS.eye]);
+				e = e(e > 0);
+				hasL = any(e == 1); hasR = any(e == 2);
+				if any(e == 3); hasL = true; hasR = true; end
+				if hasL && hasR; eye = me.EYES.BINOCULAR;
+				elseif hasL; eye = me.EYES.LEFT;
+				elseif hasR; eye = me.EYES.RIGHT;
+				end
+			end
+			if eye == -1 && isfield(me.raw,'FSAMPLE') && isfield(me.raw.FSAMPLE,'gx')
+				%> fall back to the samples themselves: the eye that was
+				%> not recorded is filled with MISSING_DATA throughout
+				gx = double(me.raw.FSAMPLE.gx);
+				hasL = mean(gx(1,:) ~= me.MISSING_DATA_VALUE) > 0.5;
+				hasR = mean(gx(2,:) ~= me.MISSING_DATA_VALUE) > 0.5;
+				if hasL && hasR; eye = me.EYES.BINOCULAR;
+				elseif hasL; eye = me.EYES.LEFT;
+				elseif hasR; eye = me.EYES.RIGHT;
+				end
+			end
+			me.eyeAvailable = eye;
+			resolveEye(me);
+		end
+
+		% ===================================================================
+		%> @brief intersect the requested me.eyeUsed with me.eyeAvailable
+		%> and cache the result in me.eyeUsedResolved.
+		% ===================================================================
+		function eye = resolveEye(me)
+			req = double(me.eyeUsed);
+			if ~any(req == [me.EYES.LEFT me.EYES.RIGHT me.EYES.BINOCULAR])
+				warning('eyelinkAnalysis:eyeSelector', ...
+					['eyeUsed must be LEFT_EYE(0), RIGHT_EYE(1) or ' ...
+					'BINOCULAR(2), using BINOCULAR']);
+				req = me.EYES.BINOCULAR;
+				me.eyeUsed = req;
+			end
+			avail = me.eyeAvailable;
+			switch req
+				case me.EYES.BINOCULAR
+					if avail == me.EYES.LEFT || avail == me.EYES.RIGHT
+						eye = avail; %> only one eye in the file
+					else
+						eye = me.EYES.BINOCULAR;
+					end
+				case me.EYES.LEFT
+					if avail == me.EYES.RIGHT
+						warning('eyelinkAnalysis:eyeUnavailable', ...
+							'LEFT eye requested but the EDF only contains RIGHT eye data, using RIGHT');
+						eye = me.EYES.RIGHT;
+					else
+						eye = me.EYES.LEFT;
+					end
+				otherwise %> RIGHT_EYE
+					if avail == me.EYES.LEFT
+						warning('eyelinkAnalysis:eyeUnavailable', ...
+							'RIGHT eye requested but the EDF only contains LEFT eye data, using LEFT');
+						eye = me.EYES.LEFT;
+					else
+						eye = me.EYES.RIGHT;
+					end
+			end
+			me.eyeUsedResolved = eye;
+			if me.verbose
+				fprintf('-+-+-> eyelinkAnalysis: EDF contains %s eye data, analysing %s\n', ...
+					eyelinkAnalysis.eyeName(avail), eyelinkAnalysis.eyeName(eye));
+			end
+		end
+
+		% ===================================================================
+		%> @brief which eye generated an FEVENT? Binocular EDFs contain a
+		%> separate fixation/saccade/blink event for each eye, so events
+		%> MUST be demultiplexed on this field or the two eyes' events are
+		%> interleaved into one list.
+		%>
+		%> @param evt FEVENT structure
+		%> @param default eye to use if the event has no eye field
+		% ===================================================================
+		function eye = eventEye(me, evt, default)
+			eye = default;
+			if isfield(evt,'eye') && ~isempty(evt.eye)
+				e = double(evt.eye);
+				if e == me.EYES.LEFT || e == me.EYES.RIGHT
+					eye = e;
+				end
+			end
+		end
+
+		% ===================================================================
+		%> @brief the eye whose data fills the summary trial fields
+		%> (gx, gy, fixations, saccades): the resolved eye for monocular
+		%> analysis, LEFT when both eyes are analysed.
+		% ===================================================================
+		function eye = primaryEye(me)
+			if me.eyeUsedResolved == me.EYES.BINOCULAR
+				eye = me.EYES.LEFT;
+			else
+				eye = me.eyeUsedResolved;
+			end
+		end
+
+		% ===================================================================
+		%> @brief copy the sample based eye data for one trial. Both eyes
+		%> are always extracted (FSAMPLE rows 1 and 2 = LEFT_EYE/RIGHT_EYE),
+		%> the summary gx/gy/pa/hx/hy fields follow the primary eye.
+		%>
+		%> @param t trial structure
+		%> @param idx logical index into me.raw.FSAMPLE
+		%> @return t updated trial structure
+		% ===================================================================
+		function t = fillSampleData(me, t, idx)
+			t.times = double(me.raw.FSAMPLE.time(idx));
+			t.times = t.times - t.rtstarttime;
+			t.timeRange = [t.times(1) t.times(end)];
+			if me.sampleRate == 2000
+				evenidx = fliplr(logical(mod(1:length(t.times),2)));
+				t.times(evenidx) = t.times(evenidx) + 0.5;
+			end
+			%> raw pixel gaze, centred on the display centre
+			t.gxL = double(me.raw.FSAMPLE.gx(me.EYES.LEFT + 1, idx)) - me.display(1)/2;
+			t.gyL = double(me.raw.FSAMPLE.gy(me.EYES.LEFT + 1, idx)) - me.display(2)/2;
+			t.paL = double(me.raw.FSAMPLE.pa(me.EYES.LEFT + 1, idx));
+			t.hxL = double(me.raw.FSAMPLE.hx(me.EYES.LEFT + 1, idx));
+			t.hyL = double(me.raw.FSAMPLE.hy(me.EYES.LEFT + 1, idx));
+			t.gxR = double(me.raw.FSAMPLE.gx(me.EYES.RIGHT + 1, idx)) - me.display(1)/2;
+			t.gyR = double(me.raw.FSAMPLE.gy(me.EYES.RIGHT + 1, idx)) - me.display(2)/2;
+			t.paR = double(me.raw.FSAMPLE.pa(me.EYES.RIGHT + 1, idx));
+			t.hxR = double(me.raw.FSAMPLE.hx(me.EYES.RIGHT + 1, idx));
+			t.hyR = double(me.raw.FSAMPLE.hy(me.EYES.RIGHT + 1, idx));
+			switch me.primaryEye
+				case me.EYES.RIGHT
+					t.gx = t.gxR; t.gy = t.gyR; t.pa = t.paR;
+					t.hx = t.hxR; t.hy = t.hyR;
+				otherwise %> LEFT_EYE
+					t.gx = t.gxL; t.gy = t.gyL; t.pa = t.paL;
+					t.hx = t.hxL; t.hy = t.hyL;
+			end
+		end
+
+		% ===================================================================
 		%> @brief
 		%>
 		% ===================================================================
@@ -2087,23 +2448,48 @@ classdef eyelinkAnalysis < analysisCore
 			% process params
 			ETparams = prepareParameters(me.ETparams);
 
+			eye = me.eyeUsedResolved;
+			if eye < 0; eye = me.EYES.BINOCULAR; end
+			hasL = me.eyeAvailable ~= me.EYES.RIGHT; %> LEFT or BINOCULAR or unknown
+			hasR = me.eyeAvailable ~= me.EYES.LEFT; %> RIGHT or BINOCULAR or unknown
+
 			for ii = 1:length(me.trials)
 				fprintf('--->>> Full saccadic analysis of Trial %i:\n', ii);
 				%> gx/gy are centred at 0 (pixels - display/2); NH2010 needs
 				%> top-left-origin pixel coordinates, so add back display/2.
-				x = me.trials(ii).gx + me.display(1)/2;
-				y = me.trials(ii).gy + me.display(2)/2;
-				p = me.trials(ii).pa;
+				%> Each eye is classified separately, NH2010 works on a
+				%> single eye position trace.
 				t = me.trials(ii).times; %> already in ms
+				if hasL
+					dataL = classify(me.trials(ii).gxL, me.trials(ii).gyL, me.trials(ii).paL, t);
+				else
+					dataL = struct([]);
+				end
+				if hasR
+					dataR = classify(me.trials(ii).gxR, me.trials(ii).gyR, me.trials(ii).paR, t);
+				else
+					dataR = struct([]);
+				end
+				me.trials(ii).dataL = dataL;
+				me.trials(ii).dataR = dataR;
+				switch eye
+					case me.EYES.RIGHT
+						me.trials(ii).data = dataR;
+					otherwise %> LEFT_EYE or BINOCULAR (LEFT is primary)
+						me.trials(ii).data = dataL;
+				end
+			end
 
+			function data = classify(x, y, p, tIn)
+				%> run NH2010 classification for a single eye
+				x = x + me.display(1)/2;
+				y = y + me.display(2)/2;
 				if length(x) < me.ETparams.data.minDur
 					data = struct([]);
 				else
-					data = runNH2010Classification(x, y, p, ETparams, t);
+					data = runNH2010Classification(x, y, p, ETparams, tIn);
 					data = replaceMissing(data, ETparams.qInterpMissingPos);
 				end
-
-				me.trials(ii).data = data;
 			end
 		end
 
@@ -2115,67 +2501,150 @@ classdef eyelinkAnalysis < analysisCore
 			VFAC=me.VFAC;
 			MINDUR=me.MINDUR;
 			sampleRate = me.sampleRate;
+			eye = me.eyeUsedResolved;
+			if eye < 0; eye = me.EYES.BINOCULAR; end
 			pb = textprogressbar(length(me.trials),'startmsg','Loading trials to compute microsaccades: ','showactualnum',true);
 			cms = tic;
 			for jj = 1:length(me.trials)
 				if me.trials(jj).incorrect == true || me.trials(jj).breakFix == true || me.trials(jj).unknown == true;	continue;	end
-				samples = []; sac = []; radius = []; monol=[]; monor=[];
-				me.trials(jj).msacc = struct();
+				samples = []; sac = []; sacl = []; sacr = []; bsac = [];
+				radius = []; radiusl = []; radiusr = [];
+				me.trials(jj).msacc = struct([]);
+				me.trials(jj).msaccL = struct([]);
+				me.trials(jj).msaccR = struct([]);
+				me.trials(jj).binocSaccades = struct([]);
+				me.trials(jj).monocularL = struct([]);
+				me.trials(jj).monocularR = struct([]);
 				me.trials(jj).sampleSaccades = [];
 				me.trials(jj).microSaccades = [];
+				me.trials(jj).microSaccadesL = [];
+				me.trials(jj).microSaccadesR = [];
+				%> samples = [time(s) xL yL xR yR] in degrees. Missing
+				%> samples (blinks) are interpolated, otherwise the large
+				%> MISSING_DATA jumps generate spurious saccade candidates
 				samples(:,1) = me.trials(jj).times/1e3;
-				samples(:,2) = me.trials(jj).gx/me.ppd_;
-				samples(:,3) = me.trials(jj).gy/me.ppd_;
-				samples(:,4) = nan(size(samples(:,1)));
-				samples(:,5) = samples(:,4);
-				eye_used = 0;
+				samples(:,2) = cleanTrace(me.trials(jj).gxL) / me.ppd_;
+				samples(:,3) = cleanTrace(me.trials(jj).gyL) / me.ppd_;
+				samples(:,4) = cleanTrace(me.trials(jj).gxR) / me.ppd_;
+				samples(:,5) = cleanTrace(me.trials(jj).gyR) / me.ppd_;
 				try
-					switch eye_used
-						case 0
-							v = vecvel(samples(:,2:3),sampleRate,2);
-							[sac, radius] = microsacc(samples(:,2:3),v,VFAC,MINDUR);
-						case 1
-							v = vecvel(samples(:,2:3),sampleRate,2);
-							[sac, radius] = microsacc(samples(:,4:5),v,VFAC,MINDUR);
-						case 2
-							MSlcoords=samples(:,2:3);
-							MSrcoords=samples(:,4:5);
-							vl = vecvel(MSlcoords,sampleRate,2);
-							vr = vecvel(MSrcoords,sampleRate,2);
-							[sacl, radiusl] = microsacc(MSlcoords,vl,VFAC,MINDUR);
-							[sacr, radiusr] = microsacc(MSrcoords,vr,VFAC,MINDUR);
+					switch eye
+						case me.EYES.LEFT
+							[sac, radius] = microsacc(samples(:,2:3), ...
+								vecvel(samples(:,2:3),sampleRate,2),VFAC,MINDUR);
+						case me.EYES.RIGHT
+							[sac, radius] = microsacc(samples(:,4:5), ...
+								vecvel(samples(:,4:5),sampleRate,2),VFAC,MINDUR);
+						otherwise %> BINOCULAR
+							vl = vecvel(samples(:,2:3),sampleRate,2);
+							vr = vecvel(samples(:,4:5),sampleRate,2);
+							[sacl, radiusl] = microsacc(samples(:,2:3),vl,VFAC,MINDUR);
+							[sacr, radiusr] = microsacc(samples(:,4:5),vr,VFAC,MINDUR);
+							%> pair coincident left and right eye saccades
 							[bsac, monol, monor] = binsacc(sacl,sacr);
+							%> average the parameters over both eyes
 							sac = saccpar(bsac);
 					end
 					me.trials(jj).radius = radius;
-					for ii = 1:size(sac,1)
-						me.trials(jj).msacc(ii).time = samples(sac(ii,1),1);
-						me.trials(jj).msacc(ii).endtime = samples(sac(ii,2),1);
-						me.trials(jj).msacc(ii).velocity = sac(ii,3);
-						me.trials(jj).msacc(ii).dx = sac(ii,4);
-						me.trials(jj).msacc(ii).dy = sac(ii,5);
-						me.trials(jj).msacc(ii).dX = sac(ii,6);
-						me.trials(jj).msacc(ii).dY = sac(ii,7);
-						[theta,rho]=cart2pol(sac(ii,6),sac(ii,7));
-						me.trials(jj).msacc(ii).theta = me.rad2ang(theta);
-						me.trials(jj).msacc(ii).rho = rho;
-						me.trials(jj).msacc(ii).isMicroSaccade = rho<=me.minSaccadeDistance;
+					me.trials(jj).radiusL = radiusl;
+					me.trials(jj).radiusR = radiusr;
+					if eye == me.EYES.BINOCULAR
+						me.trials(jj).msacc = binocStruct(sac, samples, sampleRate);
+						me.trials(jj).msaccL = sacStruct(sacl, samples);
+						me.trials(jj).msaccR = sacStruct(sacr, samples);
+						me.trials(jj).binocSaccades = me.trials(jj).msacc;
+						me.trials(jj).monocularL = sacStruct(monol, samples);
+						me.trials(jj).monocularR = sacStruct(monor, samples);
+						me.trials(jj).microSaccadesL = microTimes(me.trials(jj).msaccL);
+						me.trials(jj).microSaccadesR = microTimes(me.trials(jj).msaccR);
+					else
+						me.trials(jj).msacc = sacStruct(sac, samples);
+						if eye == me.EYES.LEFT
+							me.trials(jj).msaccL = me.trials(jj).msacc;
+						else
+							me.trials(jj).msaccR = me.trials(jj).msacc;
+						end
 					end
-					if ~isempty(sac)
+					if ~isempty(me.trials(jj).msacc)
 						me.trials(jj).sampleSaccades = [me.trials(jj).msacc(:).time];
 						me.trials(jj).microSaccades = [me.trials(jj).sampleSaccades([me.trials(jj).msacc(:).isMicroSaccade])];
 					else
 						me.trials(jj).sampleSaccades = NaN;
 						me.trials(jj).microSaccades = NaN;
-					
 					end
 					if isempty(me.trials(jj).microSaccades); me.trials(jj).microSaccades = NaN; end
+					if isempty(me.trials(jj).microSaccadesL); me.trials(jj).microSaccadesL = NaN; end
+					if isempty(me.trials(jj).microSaccadesR); me.trials(jj).microSaccadesR = NaN; end
 				catch ME
 					%getReport(ME)
 				end
 				pb(jj)
 			end
 			fprintf('<strong>:#:</strong> Parsing MicroSaccades took <strong>%g secs</strong>\n', round(toc(cms)))
+
+			function x = cleanTrace(xIn)
+				%> replace missing samples (MISSING_DATA, shifted by the
+				%> display centre offset) with a linear interpolation
+				x = double(xIn);
+				bad = isnan(x) | x < me.MISSING_DATA_VALUE;
+				if ~any(bad); return; end
+				if all(bad); x(:) = 0; return; end
+				good = find(~bad);
+				vals = interp1(good, x(good), find(bad), 'linear', 'extrap');
+				%> clip extrapolated ends to the observed range
+				vals = min(max(vals, min(x(good))), max(x(good)));
+				x(bad) = vals;
+			end
+
+			function ms = sacStruct(sacIn, samplesIn)
+				%> convert a 7 column microsacc matrix into a struct array
+				ms = struct([]);
+				if isempty(sacIn); return; end
+				for ii = 1:size(sacIn,1)
+					ms(ii).time = samplesIn(sacIn(ii,1),1);
+					ms(ii).endtime = samplesIn(sacIn(ii,2),1);
+					ms(ii).duration = ms(ii).endtime - ms(ii).time;
+					ms(ii).velocity = sacIn(ii,3);
+					ms(ii).dx = sacIn(ii,4);
+					ms(ii).dy = sacIn(ii,5);
+					ms(ii).dX = sacIn(ii,6);
+					ms(ii).dY = sacIn(ii,7);
+					[theta,rho] = cart2pol(sacIn(ii,6),sacIn(ii,7));
+					ms(ii).theta = me.rad2ang(theta);
+					ms(ii).rho = rho;
+					ms(ii).isMicroSaccade = rho <= me.minSaccadeDistance;
+				end
+			end
+
+			function ms = binocStruct(sacIn, samplesIn, rate)
+				%> convert a 9 column binocular saccpar matrix into a struct
+				%> array: [onset offset duration delay vpeak dist angle1
+				%> amplitude angle2], duration and delay are in samples
+				ms = struct([]);
+				if isempty(sacIn); return; end
+				for ii = 1:size(sacIn,1)
+					ms(ii).time = samplesIn(sacIn(ii,1),1);
+					ms(ii).endtime = samplesIn(sacIn(ii,2),1);
+					ms(ii).duration = sacIn(ii,3)/rate;
+					ms(ii).delay = sacIn(ii,4)/rate;
+					ms(ii).velocity = sacIn(ii,5);
+					ms(ii).dist = sacIn(ii,6);
+					ms(ii).angle = me.rad2ang(sacIn(ii,7));
+					ms(ii).ampl = sacIn(ii,8);
+					ms(ii).angle2 = me.rad2ang(sacIn(ii,9));
+					ms(ii).rho = sacIn(ii,8);
+					ms(ii).isMicroSaccade = sacIn(ii,8) <= me.minSaccadeDistance;
+				end
+			end
+
+			function t = microTimes(msIn)
+				%> microsaccade onset times from a msacc struct array
+				if isempty(msIn)
+					t = [];
+				else
+					t = [msIn([msIn.isMicroSaccade]).time];
+				end
+			end
 
 			function v = vecvel(xx,SAMPLING,TYPE)
 				%------------------------------------------------------------

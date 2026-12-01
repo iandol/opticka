@@ -4,7 +4,15 @@ classdef eyelinkManager < eyetrackerCore
 %> @brief eyelinkManager wraps around the eyelink toolbox functions offering a
 %> consistent interface and methods for fixation window control. See
 %> eyetrackerCore for the common methods that handle fixation windows etc.
-%> 
+%>
+%> You need to install eyelink SDK, on linux in 2026 that is:
+%>
+%> wget -qO- https://apt.sr-research.com/SRResearch_key.gpg | gpg --dearmor | sudo tee /etc/apt/keyrings/SRResearch_key.gpg >/dev/null
+%> wget -qO- https://apt.sr-research.com/SR_Research_repo.sources | sudo tee /etc/apt/sources.list.d/SR_Research_repo.sources
+%> sudo apt update
+%> sudo apt install eyelink-display-software
+%> sudo apt install eyelink-dataviewer
+%>
 %> Copyright ©2014-2023 Ian Max Andolina — released: LGPL3, see LICENCE.md
 % ========================================================================
 
@@ -13,10 +21,33 @@ classdef eyelinkManager < eyetrackerCore
 		%> type of eyetracker
 		type				= 'eyelink'
 	end
+
+	%-----------------CONSTANT PROPERTIES-------------%
+	properties (Constant, Hidden = true)
+		%> Eyelink eye identifiers, exactly as defined in eye_data.h and
+		%> returned by Eyelink('EyeAvailable'). ALWAYS use these values
+		%> instead of literals: LEFT_EYE = 0, RIGHT_EYE = 1 and
+		%> BINOCULAR = 2. They are 0-based, so the MATLAB row index into
+		%> a per-eye array (e.g. the PTB sample gx) is eye + 1.
+		LEFT_EYE			= 0
+		RIGHT_EYE			= 1
+		BINOCULAR			= 2
+		%> human readable eye names, index with eye + 1
+		EYE_NAMES			= {'LEFT','RIGHT','BINOCULAR'}
+	end
 	
 	%---------------PUBLIC PROPERTIES---------------%
 	properties
-		%> properties to setup and modify calibration
+		%> properties to setup and modify calibration.
+		%>
+		%> eyeUsed selects which eye is used for online fixation control
+		%> and, for the eyelink, which eye(s) are recorded. It uses the
+		%> Eyelink eye identifiers: 0 = LEFT_EYE, 1 = RIGHT_EYE and
+		%> 2 = BINOCULAR. The strings 'left', 'right', 'both' and
+		%> 'binocular' are also accepted and are normalised by
+		%> set.calibration. When BINOCULAR, both eyes are recorded and
+		%> me.x/me.y/me.pupil report the left eye (right eye if the left
+		%> eye sample is invalid), while me.xLeft/xRight etc. carry both.
 		calibration			= struct( ...
 							'style','HV9', ...
 							'proportion',[0.6 0.6], ...
@@ -67,6 +98,24 @@ classdef eyelinkManager < eyetrackerCore
 	%=======================================================================
 	methods %------------------PUBLIC METHODS
 	%=======================================================================
+
+		% ===================================================================
+		function me = set.calibration(me, in)
+		%> @fn set.calibration
+		%> @brief validate the calibration structure. The eyeUsed field is
+		%> normalised to the Eyelink eye identifiers LEFT_EYE(0),
+		%> RIGHT_EYE(1) or BINOCULAR(2), so that strings such as 'left',
+		%> 'right' or 'both' and the older 1-based row indices are mapped
+		%> onto the correct static value.
+		%>
+		%> @param in calibration structure
+		% ===================================================================
+			if ~isstruct(in); return; end
+			if isfield(in,'eyeUsed')
+				in.eyeUsed = eyelinkManager.normaliseEye(in.eyeUsed);
+			end
+			me.calibration = in;
+		end
 
 		% ===================================================================
 		function me = eyelinkManager(varargin)
@@ -182,6 +231,9 @@ classdef eyelinkManager < eyetrackerCore
 			%getTrackerTime(me);
 			%getTimeOffset(me);
 			me.salutation('Initialise Method', sprintf('Running on a %s @ %2.5g (time offset: %2.5g)', me.version, me.trackerTime,me.currentOffset),true);
+			% configure monocular / binocular recording before we open
+			% the file, so the block header records the correct eye(s)
+			setEyeMode(me);
 			% try to open file to record data to
 			if me.isConnected 
 				if me.recordData
@@ -191,6 +243,12 @@ classdef eyelinkManager < eyetrackerCore
 						error('eyelinkManager Cannot setup Eyelink data file, aborting data recording'); %#ok<CPROPLC>
 					else
 						Eyelink('Command', ['add_file_preamble_text ''Recorded by:' me.fullName ' tracker'''],true);
+						% annotate the EDF with the eye mode, the C
+						% templates in the EyeLink programmer guide use
+						% the same EYE_USED message and eyelinkAnalysis
+						% reads it to know which eye(s) were recorded
+						Eyelink('Message', 'EYE_USED %d %s', me.calibration.eyeUsed, ...
+							me.EYE_NAMES{me.calibration.eyeUsed + 1});
 						me.isRecording = true;
 					end
 				end
@@ -269,13 +327,10 @@ classdef eyelinkManager < eyetrackerCore
 				%Eyelink('Command','validation_corner_scaling = %s', num2str([me.calibrationProportion(1)-0.1 me.calibrationProportion(2)-0.1]));
 			end
 			Eyelink('Command','screen_pixel_coords = %ld %ld %ld %ld',me.screen.winRect(1),me.screen.winRect(2),me.screen.winRect(3)-1,me.screen.winRect(4)-1);
-			if me.calibration.eyeUsed == me.defaults.LEFT_EYE
-				Eyelink('Command','active_eye = LEFT');
-			elseif me.calibration.eyeUsed == me.defaults.RIGHT_EYE
-				Eyelink('Command','active_eye = RIGHT');
-			else
-				Eyelink('Command','active_eye = LEFT');
-			end
+			%> select monocular LEFT/RIGHT or binocular recording; for
+			%> binocular tracking we still set active_eye = LEFT as this
+			%> eye is the primary used for the online gaze signal
+			setEyeMode(me);
 			%Eyelink('Command','horizontal_target_y = %i',round(me.screen.winRect(4)/2));
 			Eyelink('Command','calibration_type = %s', me.calibration.style);
 			Eyelink('Command','enable_automatic_calibration = YES');
@@ -402,36 +457,74 @@ classdef eyelinkManager < eyetrackerCore
 		function sample = getSample(me)
 		%> @fn getSample
 		%> Get a sample from the tracker, if dummymode=true then use
-		%> the mouse as an eye signal
+		%> the mouse as an eye signal.
 		%>
+		%> For a monocular recording (eyeUsed = LEFT_EYE or RIGHT_EYE)
+		%> me.x/me.y/me.pupil report that eye. For a binocular recording
+		%> (eyeUsed = BINOCULAR) both eyes are read into
+		%> me.xLeft/xRight, me.yLeft/yRight and me.pupilLeft/pupilRight,
+		%> while me.x/me.y/me.pupil report the left eye unless that eye's
+		%> sample is missing (a blink or loss of tracking), in which case
+		%> the right eye is used so fixation control does not spuriously
+		%> fail on a monocular blink.
 		% ===================================================================
 			if me.isConnected && Eyelink('NewFloatSampleAvailable') > 0
 				sample = Eyelink('NewestFloatSample');% get the sample in the form of an event structure
 				if ~isempty(sample) && isstruct(sample)
 					sample.time = sample.time / 1e3;
-					x = sample.gx(me.eyeUsed+1);
-					y = sample.gy(me.eyeUsed+1);
-					p = sample.pa(me.eyeUsed+1);
-					if x == me.MISSING_DATA || y == me.MISSING_DATA
-						me.x = NaN;
-						me.y = NaN;
-						sample.valid = false;
-						me.pupil = NaN;
-						me.xAll = [me.xAll me.x];
-						me.yAll = [me.yAll me.y];
-						me.pupilAll = [me.pupilAll me.pupil];
-						me.isBlink = true;
-					else
-						sample.valid = true;
-						xy = toDegrees(me, [x y]);
-						me.x = xy(1); me.y = xy(2);
-						me.pupil = p;
-						me.xAll = [me.xAll me.x];
-						me.yAll = [me.yAll me.y];
-						me.pupilAll = [me.pupilAll me.pupil];
-						me.isBlink = false;
+					eye = me.eyeUsed;
+					if eye < me.LEFT_EYE || eye > me.BINOCULAR
+						eye = me.LEFT_EYE;
 					end
-					if me.debug;fprintf('<GS X: %.2g | Y: %.2g | P: %.2g | isBlink: %i>\n',me.x,me.y,me.pupil,me.isBlink);end
+
+					%> always decode both eyes, the unavailable eye will
+					%> be MISSING_DATA and is returned as NaN
+					[xl, yl, pl, vl] = eyeSample(me, sample, me.LEFT_EYE);
+					[xr, yr, pr, vr] = eyeSample(me, sample, me.RIGHT_EYE);
+
+					me.xLeft = xl; me.yLeft = yl; me.pupilLeft = pl;
+					me.xRight = xr; me.yRight = yr; me.pupilRight = pr;
+					me.isBlinkLeft = ~vl; me.isBlinkRight = ~vr;
+
+					sample.gxLeft = double(sample.gx(me.LEFT_EYE + 1));
+					sample.gyLeft = double(sample.gy(me.LEFT_EYE + 1));
+					sample.paLeft = double(sample.pa(me.LEFT_EYE + 1));
+					sample.gxRight = double(sample.gx(me.RIGHT_EYE + 1));
+					sample.gyRight = double(sample.gy(me.RIGHT_EYE + 1));
+					sample.paRight = double(sample.pa(me.RIGHT_EYE + 1));
+					sample.validLeft = vl;
+					sample.validRight = vr;
+
+					switch eye
+						case me.RIGHT_EYE
+							x = xr; y = yr; p = pr; valid = vr;
+						case me.BINOCULAR
+							%> left is primary, right only if left invalid
+							if vl
+								x = xl; y = yl; p = pl; valid = vl;
+							else
+								x = xr; y = yr; p = pr; valid = vr;
+							end
+						otherwise % LEFT_EYE
+							x = xl; y = yl; p = pl; valid = vl;
+					end
+
+					sample.valid = valid;
+					if valid
+						me.x = x; me.y = y; me.pupil = p;
+					else
+						me.x = NaN; me.y = NaN; me.pupil = NaN;
+					end
+					me.xAll = [me.xAll me.x];
+					me.yAll = [me.yAll me.y];
+					me.pupilAll = [me.pupilAll me.pupil];
+					me.isBlink = ~valid;
+					if me.debug
+						fprintf('<GS L: %.2g/%.2g P: %.2g [%i] | R: %.2g/%.2g P: %.2g [%i] | used: %s | isBlink: %i>\n', ...
+							me.xLeft,me.yLeft,me.pupilLeft,~me.isBlinkLeft, ...
+							me.xRight,me.yRight,me.pupilRight,~me.isBlinkRight, ...
+							me.EYE_NAMES{eye+1}, me.isBlink);
+					end
 				end
 			else
 				sample = getMouseSample(me);
@@ -441,18 +534,31 @@ classdef eyelinkManager < eyetrackerCore
 		
 		% ===================================================================
 		function eyeUsed = checkEye(me)
-		%> @brief checks which eye is available, force left eye if
-		%> binocular is enabled
+		%> @brief checks which eye(s) the tracker reports as available and
+		%> resolves it against the requested calibration.eyeUsed.
 		%>
+		%> Eyelink('EyeAvailable') returns LEFT_EYE (0), RIGHT_EYE (1),
+		%> BINOCULAR (2) or -1 if no eye data is available. Unlike the
+		%> previous implementation we no longer force BINOCULAR to the left
+		%> eye; instead me.eyeUsed records which eye(s) we will actually
+		%> analyse:
+		%>   * requested BINOCULAR -> BINOCULAR if both eyes are available
+		%>   * requested LEFT/RIGHT -> that eye, falling back to the other
+		%>     eye if the requested one is not available
 		% ===================================================================
 			if me.isConnected
-				me.eyeUsed = Eyelink('EyeAvailable'); % get eye that's tracked
-				if me.eyeUsed == me.defaults.BINOCULAR % if both eyes are tracked
-					me.eyeUsed = me.defaults.LEFT_EYE; % use left eye
+				me.eyeAvailable = double(Eyelink('EyeAvailable')); % get eyes that are tracked
+				me.eyeUsed = eyelinkManager.resolveEye(me.calibration.eyeUsed, me.eyeAvailable);
+				if me.eyeUsed ~= me.calibration.eyeUsed && me.verbose
+					fprintf('-+-+-> eyelinkManager: requested %s eye but tracker only provides %s, using %s\n', ...
+						eyelinkManager.eyeName(me.calibration.eyeUsed), ...
+						eyelinkManager.eyeName(me.eyeAvailable), ...
+						eyelinkManager.eyeName(me.eyeUsed));
 				end
 				eyeUsed = me.eyeUsed;
 			else
 				me.eyeUsed = -1;
+				me.eyeAvailable = -1;
 				eyeUsed = me.eyeUsed;
 			end
 		end
@@ -984,7 +1090,162 @@ classdef eyelinkManager < eyetrackerCore
 	%=======================================================================
 	methods (Access = private) %------------------PRIVATE METHODS
 	%=======================================================================
-		
+
+		% ===================================================================
+		function [x, y, p, valid] = eyeSample(me, sample, eye)
+		%> @fn eyeSample
+		%> @brief decode one eye from a PTB Eyelink sample structure into
+		%> degrees, returning NaN and valid = false when the eye data is
+		%> missing (blink or eye not recorded).
+		%>
+		%> @param sample PTB Eyelink sample structure
+		%> @param eye LEFT_EYE(0) or RIGHT_EYE(1)
+		%> @return x horizontal gaze in degrees
+		%> @return y vertical gaze in degrees
+		%> @return p pupil size
+		%> @return valid is the sample valid for this eye
+		% ===================================================================
+			x = NaN; y = NaN; p = NaN; valid = false;
+			if eye < me.LEFT_EYE || eye > me.RIGHT_EYE; return; end
+			xi = double(sample.gx(eye + 1));
+			yi = double(sample.gy(eye + 1));
+			pi = double(sample.pa(eye + 1));
+			if xi == me.MISSING_DATA || yi == me.MISSING_DATA
+				return
+			end
+			xy = toDegrees(me, [xi yi]);
+			x = xy(1); y = xy(2); p = pi; valid = true;
+		end
+
+		% ===================================================================
+		function setEyeMode(me)
+		%> @fn setEyeMode
+		%> @brief tell the tracker whether to run monocular LEFT/RIGHT or
+		%> binocular. Per the EyeLink Programmer's Guide the monocular eye
+		%> is set with active_eye (LEFT or RIGHT) and binocular recording
+		%> with binocular_enabled = YES. Older tracker firmware rejects
+		%> binocular_enabled, in which case we fall back to
+		%> active_eye = BINOCULAR.
+		% ===================================================================
+			if ~me.isConnected; return; end
+			eye = eyelinkManager.normaliseEye(me.calibration.eyeUsed);
+			switch eye
+				case me.RIGHT_EYE
+					Eyelink('Command','binocular_enabled = NO');
+					Eyelink('Command','active_eye = RIGHT');
+				case me.BINOCULAR
+					res = Eyelink('Command','binocular_enabled = YES');
+					if res ~= 0
+						Eyelink('Command','active_eye = BINOCULAR');
+					else
+						%> active_eye only selects the eye in monocular
+						%> mode, LEFT is our primary in binocular mode
+						Eyelink('Command','active_eye = LEFT');
+					end
+				otherwise
+					Eyelink('Command','binocular_enabled = NO');
+					Eyelink('Command','active_eye = LEFT');
+			end
+			if me.verbose
+				fprintf('-+-+-> eyelinkManager: recording mode = %s eye(s)\n', ...
+					eyelinkManager.eyeName(eye));
+			end
+		end
+
+	end
+
+	%=======================================================================
+	methods (Static = true, Hidden = true) %------------STATIC HIDDEN METHODS
+	%=======================================================================
+
+		% ===================================================================
+		function eye = normaliseEye(in)
+		%> @fn normaliseEye
+		%> @brief map a user supplied eye selector onto the Eyelink eye
+		%> identifiers LEFT_EYE(0), RIGHT_EYE(1) or BINOCULAR(2). Strings
+		%> ('left','right','both','binocular') are accepted, numeric values
+		%> must be exactly 0, 1 or 2.
+		%>
+		%> @param in eye selector
+		%> @return eye LEFT_EYE(0), RIGHT_EYE(1) or BINOCULAR(2)
+		% ===================================================================
+			if isstring(in); in = char(in); end
+			if ischar(in)
+				switch lower(strtrim(in))
+					case {'left','l','left_eye','le'}
+						eye = eyelinkManager.LEFT_EYE;
+					case {'right','r','right_eye','re'}
+						eye = eyelinkManager.RIGHT_EYE;
+					case {'both','binocular','bin','b'}
+						eye = eyelinkManager.BINOCULAR;
+					otherwise
+						warning('eyelinkManager:eyeSelector', ...
+							'Unknown eye selector ''%s'', using LEFT',in);
+						eye = eyelinkManager.LEFT_EYE;
+				end
+			elseif isnumeric(in) && isscalar(in) && any(in == [0 1 2])
+				eye = double(in);
+			elseif isnumeric(in) && isempty(in)
+				eye = eyelinkManager.LEFT_EYE;
+			else
+				warning('eyelinkManager:eyeSelector', ...
+					['eye selector must be LEFT_EYE(0), RIGHT_EYE(1) or ' ...
+					'BINOCULAR(2); using LEFT']);
+				eye = eyelinkManager.LEFT_EYE;
+			end
+		end
+
+		% ===================================================================
+		function eye = resolveEye(requested, available)
+		%> @fn resolveEye
+		%> @brief intersect the requested eye mode with the eyes the
+		%> tracker actually reports. If BINOCULAR was requested but only
+		%> one eye is available, we analyse that eye; if a specific eye was
+		%> requested but is not available, we fall back to the other eye.
+		%>
+		%> @param requested requested eye mode
+		%> @param available eye returned by Eyelink('EyeAvailable'), -1 if unknown
+		%> @return eye resolved eye mode
+		% ===================================================================
+			requested = eyelinkManager.normaliseEye(requested);
+			available = double(available);
+			switch requested
+				case eyelinkManager.BINOCULAR
+					if available == eyelinkManager.LEFT_EYE || available == eyelinkManager.RIGHT_EYE
+						eye = available;
+					else
+						eye = eyelinkManager.BINOCULAR;
+					end
+				case eyelinkManager.RIGHT_EYE
+					if available == eyelinkManager.LEFT_EYE
+						eye = eyelinkManager.LEFT_EYE;
+					else
+						eye = eyelinkManager.RIGHT_EYE;
+					end
+				otherwise
+					if available == eyelinkManager.RIGHT_EYE
+						eye = eyelinkManager.RIGHT_EYE;
+					else
+						eye = eyelinkManager.LEFT_EYE;
+					end
+			end
+		end
+
+		% ===================================================================
+		function name = eyeName(eye)
+		%> @fn eyeName
+		%> @brief human readable name for an eye identifier
+		%>
+		%> @param eye eye identifier
+		%> @return name 'LEFT', 'RIGHT', 'BINOCULAR' or 'UNKNOWN'
+		% ===================================================================
+			if isnumeric(eye) && isscalar(eye) && eye >= 0 && eye <= 2
+				name = eyelinkManager.EYE_NAMES{eye + 1};
+			else
+				name = 'UNKNOWN';
+			end
+		end
+
 	end
 end
 

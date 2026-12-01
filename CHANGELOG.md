@@ -7,6 +7,29 @@
 
 ### New Features
 
+* **Binocular eye tracking and analysis** — `eyelinkManager` and
+  `eyelinkAnalysis` now handle all three EyeLink eye identifiers end to end
+  (`LEFT_EYE` 0, `RIGHT_EYE` 1, `BINOCULAR` 2), declared as class constants so
+  no code carries bare literals. `eyelinkManager.calibration.eyeUsed` accepts
+  `0`/`1`/`2` or `'left'`/`'right'`/`'both'`, is normalised on assignment, and
+  configures the tracker (`active_eye` for monocular, `binocular_enabled` for
+  binocular, with a fallback for older firmware) before the EDF is opened; the
+  mode is annotated in the file as `EYE_USED <n> <NAME>`. `getSample` fills
+  `xLeft`/`xRight`, `yLeft`/`yRight`, `pupilLeft`/`pupilRight`,
+  `isBlinkLeft`/`isBlinkRight` and reports `eyeAvailable`, while `x`/`y`/`pupil`
+  follow the left eye and fall back to the right eye during a monocular blink
+  so fixation control does not spuriously fail. `eyelinkAnalysis` gained
+  `eyeUsed` (default `BINOCULAR`) with `eyeAvailable`/`eyeUsedResolved`, reads
+  the recorded eye(s) from `RECORDINGS.eye` (1/2/3 encoding) or the `EYE_USED`
+  message, stores both eyes' samples (`gxL/gxR`, `gyL/gyR`, `paL/paR`, …) and
+  demultiplexes the per-eye `ENDFIX`/`ENDSACC` events into
+  `fixationsL`/`fixationsR` and `saccadesL`/`saccadesR`; the summary fields
+  (`gx`, `gy`, `fixations`, `saccades`) follow a single primary eye so existing
+  analysis code keeps working. Microsaccade detection runs all three modes,
+  pooling binocular events with the previously unused `binsacc`/`saccpar`
+  helpers (adding per-event delay, duration and vergence angle). New
+  `eyelinkAnalysis.setRaw()` injects an `edfmex`-shaped structure for cached
+  data and tests; see `tests/EyelinkAnalysisTest.m`.
 * **Hierarchical state machines** — nested states, with the active configuration
   held as a stack `[root..leaf]`: WITHIN functions run for every ancestor
   root→leaf each tick, TRANSITION is evaluated leaf→root (the first non-empty
@@ -100,6 +123,42 @@
 
 ### Bug Fixes
 
+* **`edfmex` aborted MATLAB on long EDF paths — fixed by rebuilding the mex.**
+  The upstream `edfmex` copied the file name into a fixed 200-byte stack buffer
+  and passed `mxGetNumberOfElements+1` as the buffer size to `mxGetString`, so a
+  path of ~100 characters wrote past the buffer and glibc terminated MATLAB with
+  `*** stack smashing detected ***` — routine for ALF session folders
+  (`…/2026-11-06/001/eyetracking.raw.eyelink.2026-11-06-17-13-20_001_guoxr.edf`
+  is 127 characters). The buffer is now sized to the input and `edfmex.mexa64`
+  is rebuilt from a patched copy of the upstream source
+  ([UT-VisionMotionDecision/edfmex](https://github.com/UT-VisionMotionDecision/edfmex);
+  `buildEdfmex.m` reproduces the build, which also needed a Linux branch, the
+  real `libedfapi.so` path with a `loadlibrary` alias — `calllib` cannot find a
+  library registered under its file name — comment-stripped SDK headers,
+  because the generator's regexes turn quotes in the 5.1.607 doxygen comments
+  into bogus fields, and IO events no longer duplicated into `FEVENT`). The
+  rebuild is
+  output-identical to the previous binary on a real recording: same `FSAMPLE`
+  arrays, same 888 `FEVENT` entries with identical type histogram and
+  `codestring`s, same 48 `RECORDINGS`; only `FSAMPLE.hdata` (raw head-tracker
+  bytes, unused by Opticka) differs. Paths of 115, 127 and 151 characters now
+  load. `eyelinkAnalysis.load` additionally routes names over 90 characters
+  through a short symlink, so an unpatched macOS/Windows binary — those are not
+  rebuilt here — cannot take MATLAB down.
+* **eyelinkAnalysis eye selection** — the recorded eye was inferred from a
+  single sample column (`gx(:,100) == -32768`), so a blink at that column made
+  the parser read the *wrong* eye for the whole file; it now uses
+  `RECORDINGS.eye` with a whole-trace missing-data fallback, and a `BINOCULAR`
+  file is no longer silently reduced to its left eye.
+* **eyelinkAnalysis events** — binocular EDFs contain one fixation/saccade
+  event per eye; without demultiplexing on `FEVENT.eye` the two eyes' events
+  were interleaved into one list, corrupting fixation counts, first-saccade
+  times and saccade amplitudes. They are now stored per eye.
+* **eyelinkAnalysis pupil conversion** — `useDiameter` conversion ran
+  `sqrt()` over `MISSING_DATA` (−32768) and blink samples, returning complex
+  pupil values; only positive pupil samples are converted now. Missing gaze is
+  also interpolated before velocity estimation in `computeMicrosaccades`, so
+  blinks no longer register as saccades.
 * **Eyetracker exclusion zones** — drawing multiple exclusion zones on the
   tracker's secondary display only showed the last one; all are drawn now.
 * **stateMachine** — HSM log rows: a parent state now records its exit tick and
@@ -149,6 +208,21 @@
   (parent/children, ancestors, LCA, leaf resolution).
 * **jzmq cross-process** — `jzmqBatchServer.m` plus `JzmqCrossProcessTest`
   exercise the ZeroMQ transport between two MATLAB processes.
+* **Eyelink binocular analysis** — `EyelinkAnalysisTest` drives the EDF parser
+  with synthetic `edfmex`-shaped structures (`setRaw`) for monocular LEFT,
+  monocular RIGHT and BINOCULAR recordings: eye identifier normalisation and
+  request/availability resolution, `RECORDINGS.eye` detection (plus the
+  sample-based fallback when the header is absent), per-eye event
+  demultiplexing, both eyes' sample data, right-eye requests on binocular
+  files, LEFT-on-RIGHT fallback (with a warning), MISSING_DATA-safe pupil
+  conversion and the three microsaccade modes. The suite also loads a real
+  recording bundled at `tests/fixtures/eyelink/monocularLeft500hz.edf` — a
+  500 Hz EyeLink II session (24 blocks, 22 trials) that only saved the LEFT eye,
+  which exercises `edfmex`, `RECORDINGS` detection and the "BINOCULAR requested,
+  one eye recorded" fallback on genuine tracker data — and checks the long-name
+  fallback in `load`. `testRealEDFIfAvailable` additionally parses a binocular
+  EDF when `OPTICKA_EYELINK_EDF` is set, since no binocular EDF was available
+  to bundle.
 * New CI-safe `AnimationManagerTest` cases exercise the dyn4j engine without a
   PTB window (`step(am, 1, false)`): gravity integration, constant velocity,
   collision detection, `editBody`, `rmBody`, world bounds, shape mapping and
