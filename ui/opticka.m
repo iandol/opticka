@@ -1043,7 +1043,7 @@ classdef opticka < optickaCore
 				if copyIt == true
 					nm = regexprep(me.store.protocolName,'\.mat$','');
 					
-					tmp.r.stateInfoFile = fullfile(pwd, join([nm '-stateInfo' '.m']));
+					tmp.r.stateInfoFile = fullfile(pwd, join([nm '.m']));
 					if ~matches(me.r.stateInfoFile,tmp.r.stateInfoFile)
 						[status, msg] = copyfile(me.r.stateInfoFile, tmp.r.stateInfoFile, 'f');
 						if status ~= 1
