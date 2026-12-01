@@ -899,7 +899,9 @@ classdef eyelinkAnalysis < analysisCore
 			ylabel(ah,'X Position');
 			zlabel(ah,'Y Position');
 			[mn,er] = me.stderr(sacc,'SD');
-			md = nanmedian(sacc);
+			%> median(...,'omitnan') is base MATLAB; nanmedian needs the
+			%> Statistics toolbox, which the CI runner does not license
+			md = median(sacc,'omitnan');
 			h=title(sprintf('%s %s: Saccades (red) & Fixation (black) | First Saccade mean/median: %.2f / %.2f +- %.2f SD [%.2f <> %.2f]',...
 				thisVarName,upper(type),mn,md,er,min(sacc),max(sacc)));
 			set(h,'BackgroundColor',[1 1 1]);

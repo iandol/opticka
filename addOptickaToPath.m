@@ -12,6 +12,15 @@ mpath			= path;
 mpath			= strsplit(mpath, pathsep);
 opath			= fileparts(mfilename('fullpath'));
 
+%> the test runner puts <repo>/tests on the path itself and it has to stay
+%> there: when a class fails part way through a run MATLAB may need to
+%> reload later test classes by name, and with tests/ stripped the runner
+%> dies with "Unrecognized function or variable 'SomeTest'" instead of
+%> reporting the real failure. Remember it was there and restore it below.
+testsPath		= fullfile(opath,'tests');
+hadTests		= any(strcmpi(mpath,testsPath) | ...
+	strncmpi(mpath,[testsPath filesep],numel(testsPath)+1));
+
 %remove any old paths
 opathesc		= regexptranslate('escape',opath);
 oldPath			= ~cellfun(@isempty,regexpi(mpath,opathesc));
@@ -59,6 +68,12 @@ end
 
 % Save the changes to the path for future sessions
 savepath;
+
+%> restore the test folder after savepath so it is available for this
+%> session (the runner needs it) without being persisted to pathdef
+if hadTests
+	addpath(testsPath);
+end
 
 fprintf('--->>> Added opticka to the MATLAB path in %.1f ms...\n',toc(tt)*1000);
 

@@ -76,8 +76,15 @@ classdef AlyxManagerTest < matlab.unittest.TestCase
 
 			verifyError(testCase, @() setProp(am, 'pageLimit', 0), ...
 				'MATLAB:validators:mustBePositive');
-			verifyError(testCase, @() setProp(am, 'verbose', 1), ...
-				'MATLAB:validators:mustBeA');
+			%> verbose is declared (1,1) logical in optickaCore, so MATLAB
+			%> converts a numeric to logical BEFORE any set method runs: 1
+			%> becomes true instead of raising. Only a value that cannot be
+			%> converted reaches the validator.
+			am.verbose = 1;
+			verifyClass(testCase, am.verbose, 'logical');
+			verifyTrue(testCase, am.verbose);
+			verifyError(testCase, @() setProp(am, 'verbose', [true false]), ...
+				'MATLAB:validation:IncompatibleSize');
 			verifyError(testCase, @() setProp(am, 'baseURL', ''), ...
 				'Alyx:baseURL:invalidInput');
 		end

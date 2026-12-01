@@ -516,6 +516,8 @@ classdef EyelinkAnalysisTest < matlab.unittest.TestCase
 		function testRealEDFIfAvailable(testCase)
 			%> the bundled binocular fixture by default; OPTICKA_EYELINK_EDF
 			%> can point at another real EDF (e.g. one from a new tracker)
+			assumeTrue(testCase, testCase.edfmexLoadable(), ...
+				'edfmex cannot load (EyeLink EDF API library missing)');
 			env = getenv('OPTICKA_EYELINK_EDF');
 			if ~isempty(env) && exist(env,'file') == 2
 				dir = fileparts(env);
@@ -552,6 +554,12 @@ classdef EyelinkAnalysisTest < matlab.unittest.TestCase
 		%> @return dir folder containing the fixture, file its name
 		% ---------------------------------------------------------------
 		function [dir, file] = fixture(testCase, name)
+			%> edfmex links against the EyeLink EDF API shared library
+			%> (libedfapi), which a plain CI runner does not have: reading a
+			%> real EDF there fails at mex load time. Skip rather than fail —
+			%> everything else in this class runs from injected structures.
+			assumeTrue(testCase, testCase.edfmexLoadable(), ...
+				'edfmex cannot load (EyeLink EDF API library missing)');
 			here = fileparts(mfilename('fullpath'));
 			if isempty(here) || exist(fullfile(here,'EyelinkAnalysisTest.m'),'file') ~= 2
 				here = fileparts(which('EyelinkAnalysisTest'));
@@ -560,6 +568,35 @@ classdef EyelinkAnalysisTest < matlab.unittest.TestCase
 			file = name;
 			assumeTrue(testCase, exist(fullfile(dir,file),'file') == 2, ...
 				sprintf('EDF fixture %s is missing', name));
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief true when the edfmex mex can actually be loaded
+		%>
+		%> edfmex is a mex file, so MATLAB loads the shared library before
+		%> it looks at the arguments; calling it on a non-existent file is
+		%> therefore a cheap way to test whether libedfapi is present. Only
+		%> load-time errors mean "not available" — any other error proves
+		%> the mex itself loaded. The answer is cached: a mex cannot appear
+		%> mid-run.
+		% ---------------------------------------------------------------
+		function tf = edfmexLoadable(~)
+			persistent cached
+			if isempty(cached)
+				cached = false;
+				if exist('edfmex') == 3 %> 3 = MEX-file
+					cached = true;
+					try
+						edfmex([tempname '.edf']);
+					catch ME
+						cached = ~any(strcmp(ME.identifier, { ...
+							'MATLAB:mex:ErrInvalidMEXFile', ...
+							'MATLAB:invalidMEXFile', ...
+							'MATLAB:UndefinedFunction'}));
+					end
+				end
+			end
+			tf = cached;
 		end
 	end
 
