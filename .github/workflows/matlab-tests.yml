@@ -7,8 +7,13 @@ on:
       - 'core/**'
       - 'communication/**'
       - 'stimuli/**'
+      - 'analysis/**'
+      - 'eyetracker/**'
+      - 'ui/**'
       - 'tests/**'
-      - 'setupCI.m'
+      - 'ci/**'
+      - '*.m'
+      - 'setupOptickaCI.m'
       - '.github/workflows/matlab-tests.yml'
   pull_request:
     branches: [master]
@@ -16,8 +21,13 @@ on:
       - 'core/**'
       - 'communication/**'
       - 'stimuli/**'
+      - 'analysis/**'
+      - 'eyetracker/**'
+      - 'ui/**'
       - 'tests/**'
-      - 'setupCI.m'
+      - 'ci/**'
+      - '*.m'
+      - 'setupOptickaCI.m'
       - '.github/workflows/matlab-tests.yml'
   workflow_dispatch: {}
 
@@ -49,6 +59,36 @@ jobs:
           sudo apt-get install -y libraw1394-dev
           sudo apt-get install -y curl
           sudo apt-get install -y patchelf
+
+      # edfmex is a mex file that links libedfapi.so, the EDF API shared
+      # library from SR Research. Without it MATLAB cannot load the mex, so
+      # every test that reads a real EDF (tests/EyelinkAnalysisTest) skips via
+      # its edfmexLoadable() probe. SR Research publish a public apt repo, so
+      # the tests can run for real here instead.
+      #
+      # The package declares "Depends: libgcc1", the pre-gcc-10 name that
+      # modern Ubuntu no longer ships, so a plain apt-get install cannot
+      # resolve it even though the only runtime dependencies that matter
+      # (libc6, libstdc++6) are present. Download the .deb without dependency
+      # resolution and install it with --force-depends; the unpacked library
+      # is byte-identical to the one Opticka's mex is built against.
+      - name: Install EyeLink EDF API (libedfapi)
+        run: |
+          set -euo pipefail
+          sudo install -d -m 0755 /etc/apt/keyrings
+          curl -fsSL https://apt.sr-research.com/SRResearch_key.gpg \
+            | sudo gpg --dearmor --yes -o /etc/apt/keyrings/SRResearch_key.gpg
+          curl -fsSL https://apt.sr-research.com/SR_Research_repo.sources \
+            | sudo tee /etc/apt/sources.list.d/SR_Research_repo.sources > /dev/null
+          sudo apt-get update -qq
+          cd "$RUNNER_TEMP"
+          apt-get download eyelink-edfapi
+          sudo dpkg -i --force-depends eyelink-edfapi_*.deb
+          sudo ldconfig
+          # fail here, loudly, rather than as a confusing "Invalid MEX-file"
+          # in the middle of the suite
+          ldconfig -p | grep libedfapi
+          md5sum /usr/lib/x86_64-linux-gnu/libedfapi.so
 
       - name: Download Psychtoolbox dependency (V3.0.21 as the last version useable with CI)
         env:
