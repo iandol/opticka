@@ -999,6 +999,11 @@ classdef runExperiment < optickaCore
 				if me.debug == false
 					ListenChar(-1); %2=capture all keystrokes
 				end
+				if eT.isDummy && ~eT.isOff
+					ShowCursor('CrossHair',s.win);
+				else
+					HideCursor(s.win);
+				end
 				if ~isdeployed
 					try commandwindow; end
 				end

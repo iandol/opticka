@@ -66,6 +66,8 @@ function choice = menuN(mtitle, options, Opt)
 %           |----------------------|
 %     (t) [string && options(1:2) == 't|' ]:
 %           Input text/edit box, returns string inputed into text box.
+%           A single-line string becomes a one-line edit box; inserting a |
+%           makes it a multiline text area.
 %           Obvious numeric input (for which str2num is ok) is returned as
 %           numerical values (ex, 14, 1:2:10, 0.35E+5).
 %     ex. options = 't|my text|the second line', results in:
@@ -89,12 +91,18 @@ function choice = menuN(mtitle, options, Opt)
 %           |  | options1     |v|   |        % Popupmenu (instead of buttons)
 %           |  subtitle2            |
 %           |  | options2 part1 |   |        % Listbox
-%           |  | options2 part2 |   |
+%           |  | options2 part2 |   |        % Listbox
 %           |  subtitle3            |
 %           |  |<|===[]===|>| 3.5   |        % Slider
 %           |  [  OK  ][  Cancel  ] |
 %           |-----------------------|
 %  Opt    - [struct]  - Structure containing options for font name, size etc.
+%
+% Layout:
+%  The menu is normally laid out in a single column. If that would make the
+%  window taller than the screen (for example several text boxes), the option
+%  groups are split into two balanced columns and any listboxes or text areas
+%  are shortened, so the window always fits on screen.
 %
 % Output:
 %  choice - [double OR cell IF multiple options] - selected option(s)
@@ -145,6 +153,16 @@ function choice = menuN(mtitle, options, Opt)
 	defOpt.cancelButtonLabel      = 'Cancel';
 	defOpt.standardCancelOutput   = NaN;
 	defOpt.printTitleAsText       = true;
+	defOpt.rowSpacingPx           = 6;
+	defOpt.figureWidth            = 500;
+	defOpt.figureEdgeMargin       = [60, 100]; %> [width, height] screen margin
+	defOpt.maxFigureHeightFraction = 0.92;
+	defOpt.maxFigureHeight        = []; %> explicit cap in uifigure units
+	defOpt.twoColumnMinimumWidth  = 320;
+	defOpt.columnGap              = 18;
+	defOpt.textLineHeight         = 22;
+	defOpt.listRowHeight          = 22;
+	defOpt.sliderRowHeight        = 50; %> track plus the tick labels below it
 
 	%% 3. Handle input arguments
 	if nargin == 0
@@ -204,275 +222,159 @@ function choice = menuN(mtitle, options, Opt)
 		groupInfo{idx} = classifyOption(options{idx}, numOptionsGroups, Opt);
 	end
 
-	%% 7. Count rows and determine row heights
-	rowSpecs = {};
+	%% 7. Estimate row heights and plan the window layout
 	hasTitleRow = ~isempty(mtitle{2});
-	if hasTitleRow
-		rowSpecs{end+1} = 'fit';
-	end
-
 	hasSubtitleRow = false(1, numOptionsGroups);
+	subtitleHeights = zeros(1, numOptionsGroups);
+	widgetHeights = zeros(1, numOptionsGroups);
+	minWidgetHeights = zeros(1, numOptionsGroups);
 	for idx = 1:numOptionsGroups
 		if ~isempty(subtitles{idx})
 			hasSubtitleRow(idx) = true;
-			rowSpecs{end+1} = 'fit';
+			subtitleHeights(idx) = estimateLabelHeight(subtitles{idx}, ...
+				Opt.subtitleFontSize);
 		end
-		switch groupInfo{idx}.type
-			case {'listbox', 'textarea'}
-				rowSpecs{end+1} = 120;
-			case 'radio'
-				%> a ButtonGroup never lays its children out, so the row
-				%> needs a real pixel height for every radio button
-				rowSpecs{end+1} = length(groupInfo{idx}.labels) * ...
-					radioRowHeight(Opt) + 4;
-			otherwise
-				rowSpecs{end+1} = 'fit';
-		end
+		widgetHeights(idx) = widgetRowHeight(groupInfo{idx}, Opt);
+		minWidgetHeights(idx) = minimumWidgetHeight(groupInfo{idx}, Opt);
 	end
-	rowSpecs{end+1} = 'fit'; % button row
-	numRows = length(rowSpecs);
-
-	%% 8. Calculate figure size
-	% Estimate pixel height for each row type
-	figWidth = 500;
-	figPaddingTop = 10;
-	figPaddingBottom = 10;
-	rowSpacingPx = 6;
-	fitRowHeight = 38;
-
-	totalHeight = figPaddingTop + figPaddingBottom;
-	for k = 1:length(rowSpecs)
-		if isnumeric(rowSpecs{k})
-			totalHeight = totalHeight + rowSpecs{k};
-		else
-			totalHeight = totalHeight + fitRowHeight;
-		end
-		if k > 1
-			totalHeight = totalHeight + rowSpacingPx;
-		end
+	titleHeight = 0;
+	if hasTitleRow
+		titleHeight = estimateLabelHeight(mtitle{2}, Opt.subtitleFontSize);
 	end
+	buttonRowHeight = Opt.pixelHeigthUIcontrol;
 
-	% Center on screen
 	scr = get(0, 'ScreenSize');
-	figX = max(1, round((scr(3) - figWidth) / 2));
-	figY = max(1, round((scr(4) - totalHeight) / 2));
+	[uiScreenWidth, uiScreenHeight] = uiScreenSize(scr);
+	if isempty(Opt.maxFigureHeight)
+		maxFigureHeight = max(240, min(uiScreenHeight - ...
+			Opt.figureEdgeMargin(2), ...
+			round(uiScreenHeight * Opt.maxFigureHeightFraction)));
+	else
+		maxFigureHeight = max(240, Opt.maxFigureHeight);
+	end
+	%> two columns are only usable if a sensible column width remains
+	twoColumnWidth = min(Opt.figureWidth, floor((uiScreenWidth - ...
+		Opt.figureEdgeMargin(1) - Opt.columnGap) / 2));
+	twoColumnsFitWidth = twoColumnWidth >= Opt.twoColumnMinimumWidth;
 
-	%% 9. Create figure and grid
+	plan = planMenuLayout(subtitleHeights, widgetHeights, ...
+		minWidgetHeights, titleHeight, buttonRowHeight, ...
+		maxFigureHeight, twoColumnsFitWidth, Opt);
+
+	figWidth = Opt.figureWidth;
+	if plan.useTwoColumns
+		figWidth = 2 * twoColumnWidth + Opt.columnGap;
+	end
+	figHeight = plan.figHeight;
+
+	%% 8. Create figure
+	figX = max(1, round((uiScreenWidth - figWidth) / 2));
+	figY = max(1, round((uiScreenHeight - figHeight) / 2));
 	fig = uifigure( ...
 		'Name', mtitle{1}, ...
 		'WindowStyle', 'modal', ...
 		'AutoResizeChildren', 'on', ...
-		'Position', [50, 50, figWidth, totalHeight], ...
-		'Scrollable','on',...
+		'Position', [figX, figY, figWidth, figHeight], ...
+		'Scrollable', 'on', ...
 		'Visible', 'on');
 
-	mainGrid = uigridlayout(fig, [numRows, 1]);
-	mainGrid.ColumnWidth = {'1x'};
-	mainGrid.RowHeight = rowSpecs;
-	mainGrid.Padding = [10 10 10 10];
-	mainGrid.RowSpacing = 6;
-	mainGrid.ColumnSpacing = 10;
+	%% 9. Create the layout grids
+	if plan.useTwoColumns
+		%> title, content and buttons span an outer two-column grid; the
+		%> option groups are then stacked inside one grid per column
+		mainGrid = uigridlayout(fig, [3, 2]);
+		mainGrid.RowHeight = {'fit', 'fit', 'fit'};
+		mainGrid.ColumnWidth = {'1x', '1x'};
+		mainGrid.Padding = repmat(plan.padding, 1, 4);
+		mainGrid.RowSpacing = 8;
+		mainGrid.ColumnSpacing = Opt.columnGap;
+		colGrids = cell(1, 2);
+		for c = 1:2
+			idx = find(plan.colOf == c);
+			rowSpecs = cell(1, 0);
+			for k = idx
+				if hasSubtitleRow(k)
+					rowSpecs{end+1} = subtitleHeights(k);
+				end
+				rowSpecs{end+1} = plan.widgetHeights(k);
+			end
+			colGrids{c} = uigridlayout(mainGrid, [numel(rowSpecs), 1]);
+			colGrids{c}.RowHeight = rowSpecs;
+			colGrids{c}.ColumnWidth = {'1x'};
+			colGrids{c}.Padding = [0 0 0 0];
+			colGrids{c}.RowSpacing = plan.rowSpacing;
+			colGrids{c}.ColumnSpacing = 10;
+			colGrids{c}.Layout.Row = 2;
+			colGrids{c}.Layout.Column = c;
+		end
+	else
+		rowSpecs = cell(1, 0);
+		if hasTitleRow
+			rowSpecs{end+1} = titleHeight;
+		end
+		for idx = 1:numOptionsGroups
+			if hasSubtitleRow(idx)
+				rowSpecs{end+1} = subtitleHeights(idx);
+			end
+			rowSpecs{end+1} = plan.widgetHeights(idx);
+		end
+		rowSpecs{end+1} = buttonRowHeight;
+		mainGrid = uigridlayout(fig, [numel(rowSpecs), 1]);
+		mainGrid.RowHeight = rowSpecs;
+		mainGrid.ColumnWidth = {'1x'};
+		mainGrid.Padding = repmat(plan.padding, 1, 4);
+		mainGrid.RowSpacing = plan.rowSpacing;
+		mainGrid.ColumnSpacing = 10;
+	end
 
-	currentRow = 1;
+	colRow = ones(1, 2);
 
 	%% 10. Title row
 	if hasTitleRow
-		titleStr = strrep(mtitle{2}, '|', newline);
-		titleLbl = uilabel(mainGrid, ...
-			'Text', titleStr, ...
-			'FontName', Opt.fontName, ...
-			'FontSize', Opt.subtitleFontSize, ...
-			'FontWeight', 'bold', ...
-			'HorizontalAlignment', 'left');
-		titleLbl.Layout.Row = currentRow;
-		titleLbl.Layout.Column = 1;
-		currentRow = currentRow + 1;
+		titleLbl = addGridLabel(mainGrid, 1, mtitle{2}, Opt, ...
+			Opt.subtitleFontSize, 'bold');
+		if plan.useTwoColumns
+			titleLbl.Layout.Column = [1, 2];
+		else
+			colRow(1) = 2;
+		end
 	end
 
 	%% 11. Option group rows
 	hOptions = cell(numOptionsGroups, 1);
 
 	for idx = 1:numOptionsGroups
-		tmpOptions = options{idx};
-		info = groupInfo{idx};
+		if plan.useTwoColumns
+			c = plan.colOf(idx);
+			parentGrid = colGrids{c};
+		else
+			c = 1;
+			parentGrid = mainGrid;
+		end
 
 		% Subtitle
 		if hasSubtitleRow(idx)
-			subStr = strrep(subtitles{idx}, '|', newline);
-			subLbl = uilabel(mainGrid, ...
-				'Text', subStr, ...
-				'FontName', Opt.fontName, ...
-				'FontSize', Opt.subtitleFontSize, ...
-				'FontWeight', 'bold', ...
-				'HorizontalAlignment', 'left');
-			subLbl.Layout.Row = currentRow;
-			subLbl.Layout.Column = 1;
-			currentRow = currentRow + 1;
+			addGridLabel(parentGrid, colRow(c), subtitles{idx}, Opt, ...
+				Opt.subtitleFontSize, 'bold');
+			colRow(c) = colRow(c) + 1;
 		end
 
 		% Widget
-		switch info.type
-
-			case 'pushbutton'
-				panel = uipanel(mainGrid, 'BorderType', 'none');
-				panel.Layout.Row = currentRow;
-				panel.Layout.Column = 1;
-				numBtns = length(info.labels);
-				innerGrid = uigridlayout(panel, [numBtns, 1]);
-				innerGrid.RowHeight = repmat({'fit'}, 1, numBtns);
-				innerGrid.ColumnWidth = {'1x'};
-				innerGrid.RowSpacing = 4;
-				innerGrid.Padding = [0 0 0 0];
-				hButtons = cell(numBtns, 1);
-				for k = numBtns:-1:1
-					hButtons{k} = uibutton(innerGrid, 'push', ...
-						'Text', info.labels{k}, ...
-						'FontName', Opt.fontName, ...
-						'FontSize', Opt.pushbuttonFontSize, ...
-						'ButtonPushedFcn', @(~,~) closeFig(fig, k));
-					hButtons{k}.Layout.Row = k;
-					hButtons{k}.Layout.Column = 1;
-				end
-				hOptions{idx} = hButtons;
-
-			case 'radio'
-				%> A radio button could only be parented to a ButtonGroup
-				%> until R2026b, which added figures, tabs, panels and grid
-				%> layouts as parents (with uiselectiongroup for exclusivity).
-				%> Parenting to a grid therefore fails on R2025b and older
-				%> with "parent must be a buttongroup". Use a ButtonGroup on
-				%> every release: it is the one parent that works everywhere
-				%> and, unlike a bare grid, it keeps the buttons mutually
-				%> exclusive without extra code.
-				numRadios = length(info.labels);
-				panel = uipanel(mainGrid, 'BorderType', 'none');
-				panel.Layout.Row = currentRow;
-				panel.Layout.Column = 1;
-				panelGrid = uigridlayout(panel, [1, 1]);
-				panelGrid.RowHeight = {'1x'};
-				panelGrid.ColumnWidth = {'1x'};
-				panelGrid.Padding = [0 0 0 0];
-				btnGroup = uibuttongroup(panelGrid, ...
-					'BorderType', 'none', 'Title', '');
-				hRadios = cell(numRadios, 1);
-				for k = 1:numRadios
-					hRadios{k} = uiradiobutton(btnGroup, ...
-						'Text', info.labels{k}, ...
-						'FontName', Opt.fontName, ...
-						'FontSize', Opt.radiobuttonFontSize);
-				end
-				%> a ButtonGroup never arranges its children, so stack them
-				%> upwards from the bottom of the group (the row height set in
-				%> step 7 guarantees there is room); SizeChangedFcn cannot help
-				%> here because the figure uses AutoResizeChildren
-				radioRowH = radioRowHeight(Opt);
-				layoutRadios(btnGroup, hRadios, radioRowH);
-				if ~isempty(info.defaultIdx)
-					hRadios{info.defaultIdx(1)}.Value = true;
-				end
-				hOptions{idx} = hRadios;
-
-			case 'popup'
-				dropdown = uidropdown(mainGrid, ...
-					'Items', info.labels, ...
-					'FontName', Opt.fontName, ...
-					'FontSize', Opt.popupmenuFontSize);
-				if ~isempty(info.defaultIdx)
-					dropdown.Value = info.labels{info.defaultIdx(1)};
-				else
-					dropdown.Value = info.labels{1};
-				end
-				dropdown.Layout.Row = currentRow;
-				dropdown.Layout.Column = 1;
-				hOptions{idx} = dropdown;
-
-			case 'checkbox'
-				panel = uipanel(mainGrid, 'BorderType', 'none');
-				panel.Layout.Row = currentRow;
-				panel.Layout.Column = 1;
-				numChecks = length(info.labels);
-				innerGrid = uigridlayout(panel, [numChecks, 1]);
-				innerGrid.RowHeight = repmat({'fit'}, 1, numChecks);
-				innerGrid.ColumnWidth = {'1x'};
-				innerGrid.RowSpacing = 2;
-				innerGrid.Padding = [0 0 0 0];
-				hChecks = cell(numChecks, 1);
-				for k = 1:numChecks
-					hChecks{k} = uicheckbox(innerGrid, ...
-						'Text', info.labels{k}, ...
-						'FontName', Opt.fontName, ...
-						'FontSize', Opt.checkboxFontSize, ...
-						'Value', ismember(k, info.defaultIdx));
-					hChecks{k}.Layout.Row = k;
-					hChecks{k}.Layout.Column = 1;
-				end
-				hOptions{idx} = hChecks;
-
-			case 'listbox'
-				listbox = uilistbox(mainGrid, ...
-					'Items', info.labels, ...
-					'Multiselect', 'on', ...
-					'FontName', Opt.fontName, ...
-					'FontSize', Opt.listboxFontSize);
-				if ~isempty(info.defaultIdx)
-					listbox.Value = info.labels(info.defaultIdx);
-				else
-					listbox.Value = {};
-				end
-				listbox.Layout.Row = currentRow;
-				listbox.Layout.Column = 1;
-				hOptions{idx} = listbox;
-
-			case 'slider'
-				sliderGrid = uigridlayout(mainGrid, [1, 2]);
-				sliderGrid.ColumnWidth = {'1x', 'fit'};
-				sliderGrid.RowHeight = {'fit'};
-				sliderGrid.RowSpacing = 0;
-				sliderGrid.ColumnSpacing = 10;
-				sliderGrid.Padding = [0 0 0 0];
-				sliderGrid.Layout.Row = currentRow;
-				sliderGrid.Layout.Column = 1;
-
-				numericVal = info.numericValue;
-			sl = uislider(sliderGrid, ...
-				'Limits', [numericVal(1), numericVal(2)], ...
-				'Value', numericVal(3), ...
-				'MajorTicks', linspace(numericVal(1), numericVal(2), 5));
-				sl.Layout.Row = 1;
-				sl.Layout.Column = 1;
-
-				sliderLbl = uilabel(sliderGrid, ...
-					'Text', num2str(numericVal(3)), ...
-					'FontName', Opt.fontName, ...
-					'FontSize', Opt.sliderFontSize, ...
-					'HorizontalAlignment', 'center', ...
-					'VerticalAlignment', 'center');
-				sliderLbl.Layout.Row = 1;
-				sliderLbl.Layout.Column = 2;
-
-				sl.ValueChangedFcn = @(~,~) set(sliderLbl, 'Text', num2str(sl.Value));
-
-				hOptions{idx} = {sl, sliderLbl};
-
-			case 'textarea'
-				ta = uitextarea(mainGrid, ...
-					'Value', info.textValue, ...
-					'FontName', Opt.fontName, ...
-					'FontSize', Opt.popupmenuFontSize);
-				ta.Layout.Row = currentRow;
-				ta.Layout.Column = 1;
-				hOptions{idx} = ta;
-
-		end
-
-		currentRow = currentRow + 1;
+		hOptions{idx} = addOptionGroup(parentGrid, colRow(c), ...
+			groupInfo{idx}, fig, Opt);
+		colRow(c) = colRow(c) + 1;
 	end
 
 	%% 12. Button row
 	btnGrid = uigridlayout(mainGrid, [1, 2]);
-	btnGrid.Layout.Row = currentRow;
-	btnGrid.Layout.Column = 1;
-	btnGrid.RowHeight = {'fit'};
+	if plan.useTwoColumns
+		btnGrid.Layout.Row = 3;
+		btnGrid.Layout.Column = [1, 2];
+	else
+		btnGrid.Layout.Row = colRow(1);
+		btnGrid.Layout.Column = 1;
+	end
+	btnGrid.RowHeight = {buttonRowHeight};
 	btnGrid.Padding = [0 0 0 0];
 	btnGrid.RowSpacing = 0;
 	btnGrid.ColumnSpacing = 10;
@@ -521,7 +423,7 @@ function choice = menuN(mtitle, options, Opt)
 				info = groupInfo{idx};
 				hw = hOptions{idx};
 				switch info.type
-					case 'textarea'
+					case {'textarea', 'textedit'}
 						tmpStr = char(hw.Value);
 						[tmpVal, tmpStatus] = str2num(tmpStr); %#ok<ST2NM>
 						if tmpStatus
@@ -564,6 +466,7 @@ function choice = menuN(mtitle, options, Opt)
 			end
 		end
 		delete(fig);
+		disp('Bye...');
 	else
 		choice = Opt.standardCancelOutput;
 	end
@@ -577,6 +480,380 @@ function closeFig(fig, val)
 % closeFig Store result and resume from uiwait
 	fig.UserData = val;
 	uiresume(fig);
+end
+
+function lbl = addGridLabel(parent, row, txt, Opt, fontSize, weight)
+% addGridLabel Add a left-aligned label in a grid row
+	lbl = uilabel(parent, ...
+		'Text', strrep(txt, '|', newline), ...
+		'FontName', Opt.fontName, ...
+		'FontSize', fontSize, ...
+		'FontWeight', weight, ...
+		'HorizontalAlignment', 'left');
+	lbl.Layout.Row = row;
+	lbl.Layout.Column = 1;
+end
+
+function h = addOptionGroup(parent, row, info, fig, Opt)
+% addOptionGroup Create the widget(s) for one option group in a grid row
+	switch info.type
+
+		case 'pushbutton'
+			panel = uipanel(parent, 'BorderType', 'none');
+			panel.Layout.Row = row;
+			panel.Layout.Column = 1;
+			numBtns = length(info.labels);
+			innerGrid = uigridlayout(panel, [numBtns, 1]);
+			innerGrid.RowHeight = repmat({'1x'}, 1, numBtns);
+			innerGrid.ColumnWidth = {'1x'};
+			innerGrid.RowSpacing = 4;
+			innerGrid.Padding = [0 0 0 0];
+			h = cell(numBtns, 1);
+			for k = numBtns:-1:1
+				h{k} = uibutton(innerGrid, 'push', ...
+					'Text', info.labels{k}, ...
+					'FontName', Opt.fontName, ...
+					'FontSize', Opt.pushbuttonFontSize, ...
+					'ButtonPushedFcn', @(~,~) closeFig(fig, k));
+				h{k}.Layout.Row = k;
+				h{k}.Layout.Column = 1;
+			end
+
+		case 'radio'
+			%> A radio button could only be parented to a ButtonGroup
+			%> until R2026b, which added figures, tabs, panels and grid
+			%> layouts as parents (with uiselectiongroup for exclusivity).
+			%> Parenting to a grid therefore fails on R2025b and older
+			%> with "parent must be a buttongroup". Use a ButtonGroup on
+			%> every release: it is the one parent that works everywhere
+			%> and, unlike a bare grid, it keeps the buttons mutually
+			%> exclusive without extra code.
+			numRadios = length(info.labels);
+			panel = uipanel(parent, 'BorderType', 'none');
+			panel.Layout.Row = row;
+			panel.Layout.Column = 1;
+			panelGrid = uigridlayout(panel, [1, 1]);
+			panelGrid.RowHeight = {'1x'};
+			panelGrid.ColumnWidth = {'1x'};
+			panelGrid.Padding = [0 0 0 0];
+			btnGroup = uibuttongroup(panelGrid, ...
+				'BorderType', 'none', 'Title', '');
+			h = cell(numRadios, 1);
+			for k = 1:numRadios
+				h{k} = uiradiobutton(btnGroup, ...
+					'Text', info.labels{k}, ...
+					'FontName', Opt.fontName, ...
+					'FontSize', Opt.radiobuttonFontSize);
+			end
+			%> a ButtonGroup never arranges its children, so stack them
+			%> upwards from the bottom of the group (the row height set in
+			%> step 7 guarantees there is room); SizeChangedFcn cannot help
+			%> here because the figure uses AutoResizeChildren
+			radioRowH = radioRowHeight(Opt);
+			layoutRadios(btnGroup, h, radioRowH);
+			if ~isempty(info.defaultIdx)
+				h{info.defaultIdx(1)}.Value = true;
+			end
+
+		case 'popup'
+			dropdown = uidropdown(parent, ...
+				'Items', info.labels, ...
+				'FontName', Opt.fontName, ...
+				'FontSize', Opt.popupmenuFontSize);
+			if ~isempty(info.defaultIdx)
+				dropdown.Value = info.labels{info.defaultIdx(1)};
+			else
+				dropdown.Value = info.labels{1};
+			end
+			dropdown.Layout.Row = row;
+			dropdown.Layout.Column = 1;
+			h = dropdown;
+
+		case 'checkbox'
+			panel = uipanel(parent, 'BorderType', 'none');
+			panel.Layout.Row = row;
+			panel.Layout.Column = 1;
+			numChecks = length(info.labels);
+			innerGrid = uigridlayout(panel, [numChecks, 1]);
+			innerGrid.RowHeight = repmat({'1x'}, 1, numChecks);
+			innerGrid.ColumnWidth = {'1x'};
+			innerGrid.RowSpacing = 2;
+			innerGrid.Padding = [0 0 0 0];
+			h = cell(numChecks, 1);
+			for k = 1:numChecks
+				h{k} = uicheckbox(innerGrid, ...
+					'Text', info.labels{k}, ...
+					'FontName', Opt.fontName, ...
+					'FontSize', Opt.checkboxFontSize, ...
+					'Value', ismember(k, info.defaultIdx));
+				h{k}.Layout.Row = k;
+				h{k}.Layout.Column = 1;
+			end
+
+		case 'listbox'
+			listbox = uilistbox(parent, ...
+				'Items', info.labels, ...
+				'Multiselect', 'on', ...
+				'FontName', Opt.fontName, ...
+				'FontSize', Opt.listboxFontSize);
+			if ~isempty(info.defaultIdx)
+				listbox.Value = info.labels(info.defaultIdx);
+			else
+				listbox.Value = {};
+			end
+			listbox.Layout.Row = row;
+			listbox.Layout.Column = 1;
+			h = listbox;
+
+		case 'slider'
+			sliderGrid = uigridlayout(parent, [1, 2]);
+			sliderGrid.ColumnWidth = {'1x', 'fit'};
+			%> fill the row (not 'fit', which shrinks to the bare 3 px
+			%> track and clips the tick labels drawn below it)
+			sliderGrid.RowHeight = {'1x'};
+			sliderGrid.RowSpacing = 0;
+			sliderGrid.ColumnSpacing = 10;
+			sliderGrid.Padding = [0 0 0 0];
+			sliderGrid.Layout.Row = row;
+			sliderGrid.Layout.Column = 1;
+
+			numericVal = info.numericValue;
+			sl = uislider(sliderGrid, ...
+				'Limits', [numericVal(1), numericVal(2)], ...
+				'Value', numericVal(3), ...
+				'MajorTicks', linspace(numericVal(1), numericVal(2), 5));
+			sl.Layout.Row = 1;
+			sl.Layout.Column = 1;
+
+			sliderLbl = uilabel(sliderGrid, ...
+				'Text', num2str(numericVal(3)), ...
+				'FontName', Opt.fontName, ...
+				'FontSize', Opt.sliderFontSize, ...
+				'HorizontalAlignment', 'center', ...
+				'VerticalAlignment', 'center');
+			sliderLbl.Layout.Row = 1;
+			sliderLbl.Layout.Column = 2;
+
+			sl.ValueChangedFcn = @(~,~) set(sliderLbl, 'Text', num2str(sl.Value));
+
+			h = {sl, sliderLbl};
+
+		case 'textarea'
+			ta = uitextarea(parent, ...
+				'Value', info.textValue, ...
+				'FontName', Opt.fontName, ...
+				'FontSize', Opt.popupmenuFontSize);
+			ta.Layout.Row = row;
+			ta.Layout.Column = 1;
+			h = ta;
+
+		case 'textedit'
+			ef = uieditfield(parent, 'text', ...
+				'Value', info.textValue, ...
+				'FontName', Opt.fontName, ...
+				'FontSize', Opt.popupmenuFontSize);
+			ef.Layout.Row = row;
+			ef.Layout.Column = 1;
+			h = ef;
+	end
+end
+
+function plan = planMenuLayout(subH, widH, minH, titleH, btnH, maxH, ...
+		twoColumnsFitWidth, Opt)
+% planMenuLayout Choose the number of columns and cap the window height
+%> The dialog first tries a single column. If that is taller than the screen
+%> it splits the option groups into two balanced columns; if it is still too
+%> tall any text areas and listboxes are shortened, then row spacing and
+%> padding are tightened. The returned figure height never exceeds maxH.
+	plan = struct();
+	plan.useTwoColumns = false;
+	plan.colOf = ones(1, numel(widH));
+	plan.widgetHeights = widH;
+	plan.rowSpacing = Opt.rowSpacingPx;
+	plan.padding = 10;
+	plan.figHeight = 0;
+
+	n = numel(widH);
+	hSingle = menuContentHeight(subH, widH, titleH, btnH, plan.colOf, ...
+		plan.rowSpacing, plan.padding);
+	if hSingle <= maxH
+		plan.figHeight = min(hSingle + 6, maxH);
+		return
+	end
+
+	%> Too tall: try two balanced columns at the natural widget heights
+	if n > 1 && twoColumnsFitWidth
+		colOf = splitColumns(subH + widH);
+		hTwo = menuContentHeight(subH, widH, titleH, btnH, colOf, ...
+			plan.rowSpacing, plan.padding);
+		if hTwo < hSingle
+			plan.useTwoColumns = true;
+			plan.colOf = colOf;
+			hSingle = hTwo;
+		end
+	end
+
+	%> Still too tall: take up the slack in the shorten-able rows
+	for iter = 1:4
+		if hSingle <= maxH
+			break
+		end
+		slack = max(0, plan.widgetHeights - minH);
+		if sum(slack) <= 0
+			break
+		end
+		plan.widgetHeights = plan.widgetHeights - ...
+			min(1, (hSingle - maxH) / sum(slack)) .* slack;
+		hSingle = menuContentHeight(subH, plan.widgetHeights, titleH, ...
+			btnH, plan.colOf, plan.rowSpacing, plan.padding);
+	end
+
+	%> Last resort: tighten the gaps before clipping anything
+	if hSingle > maxH
+		plan.rowSpacing = 2;
+		plan.padding = 6;
+		hSingle = menuContentHeight(subH, plan.widgetHeights, titleH, ...
+			btnH, plan.colOf, plan.rowSpacing, plan.padding);
+	end
+
+	%> If the shortened single column now fits, prefer it over two columns
+	if plan.useTwoColumns
+		hOne = menuContentHeight(subH, plan.widgetHeights, titleH, btnH, ...
+			ones(1, n), plan.rowSpacing, plan.padding);
+		if hOne <= maxH && hOne <= hSingle
+			plan.useTwoColumns = false;
+			plan.colOf = ones(1, n);
+			hSingle = hOne;
+		end
+	end
+
+	plan.figHeight = min(hSingle + 6, maxH);
+end
+
+function [w, h] = uiScreenSize(scr)
+% uiScreenSize Screen size expressed in the units uifigure positions use
+%> On Linux MATLAB sizes uifigure windows using the display scale (driven by
+%> the Xft.dpi resource) but reports the screen in physical pixels, so a
+%> 150 dpi desktop makes every window 1.5625x larger than its Position says.
+%> Dividing by the same factor lets the height cap compare like with like.
+	h = scr(4);
+	w = scr(3);
+	scale = uiScaleFactor();
+	if scale > 1
+		w = w / scale;
+		h = h / scale;
+	end
+end
+
+function scale = uiScaleFactor()
+% uiScaleFactor Ratio between uifigure units and physical screen pixels
+%> On Linux the CEF windows follow the GTK display scale while
+%> get(0,'ScreenSize') reports the physical pixel size. GDK_SCALE and the
+%> Xft.dpi resource are what drive that scale: a 150 dpi desktop sizes every
+%> window 1.5625x larger than its Position. Fall back to 1 (the historical
+%> behaviour) when neither is set, which is also what Windows and macOS see
+%> because they already report screen and figure units alike.
+	scale = 1;
+	if ~isunix || ismac
+		return
+	end
+	gdkScale = str2double(getenv('GDK_SCALE'));
+	if isfinite(gdkScale) && gdkScale > 1
+		scale = gdkScale;
+	end
+	try
+		[status, out] = system('xrdb -query');
+		if status == 0
+			tok = regexp(out, 'Xft\.dpi:\s*([0-9.]+)', 'tokens', 'once');
+			if ~isempty(tok)
+				dpi = str2double(tok{1});
+				if isfinite(dpi) && dpi > 96
+					scale = max(scale, dpi / 96);
+				end
+			end
+		end
+	catch
+		%> leave scale untouched if xrdb is unavailable
+	end
+	scale = min(scale, 4);
+end
+
+function h = menuContentHeight(subH, widH, titleH, btnH, colOf, rowSpacing, padV)
+% menuContentHeight Estimated pixel height of the menu for a column layout
+	n = numel(widH);
+	if all(colOf == 1)
+		nRows = n + nnz(subH > 0) + (titleH > 0) + 1;
+		h = 2*padV + titleH + sum(subH) + sum(widH) + btnH + ...
+			rowSpacing * (nRows - 1);
+		return
+	end
+	%> outer grid: title row, content row, button row
+	h = 2*padV + titleH + btnH + 2*8;
+	colH = zeros(1, 2);
+	for c = 1:2
+		idx = find(colOf == c);
+		nRows = numel(idx) + nnz(subH(idx) > 0);
+		colH(c) = sum(subH(idx)) + sum(widH(idx)) + ...
+			rowSpacing * max(0, nRows - 1);
+	end
+	h = h + max(colH);
+end
+
+function colOf = splitColumns(blockH)
+% splitColumns Assign the option groups to two balanced columns
+%> Order is preserved: the first groups go in the left column, the rest in
+%> the right one, split at the height that best balances the two.
+	n = numel(blockH);
+	cum = cumsum(blockH);
+	[~, splitIdx] = min(abs(cum(1:n-1) - cum(end)/2));
+	colOf = ones(1, n);
+	colOf(splitIdx+1:end) = 2;
+end
+
+function h = estimateLabelHeight(txt, fontSize)
+% estimateLabelHeight Pixel height of a label whose | become line breaks
+	nLines = 1 + nnz(txt == '|');
+	h = round(nLines * fontSize * 1.55) + 6;
+end
+
+function h = widgetRowHeight(info, Opt)
+% widgetRowHeight Estimated pixel height of one option group's widget row
+	switch info.type
+		case 'textarea'
+			nLines = 1 + nnz(info.textValue == newline);
+			h = nLines * Opt.textLineHeight + 14;
+			h = min(max(h, Opt.pixelHeigthUIcontrol + 6), 240);
+		case 'listbox'
+			h = numel(info.labels) * Opt.listRowHeight + 14;
+			h = min(max(h, 80), 220);
+		case 'slider'
+			%> uislider draws its tick labels below the track, outside the
+			%> component height, so the row needs room for both
+			h = Opt.sliderRowHeight;
+		case 'radio'
+			h = numel(info.labels) * radioRowHeight(Opt) + 6;
+		case 'checkbox'
+			h = numel(info.labels) * (Opt.pixelHeigthUIcontrol - 6) + ...
+				max(0, numel(info.labels) - 1) * 2 + 4;
+		case 'pushbutton'
+			h = numel(info.labels) * (Opt.pixelHeigthUIcontrol + 2) + ...
+				max(0, numel(info.labels) - 1) * 4;
+		otherwise
+			h = Opt.pixelHeigthUIcontrol;
+	end
+	h = max(24, round(h));
+end
+
+function h = minimumWidgetHeight(info, Opt)
+% minimumWidgetHeight Smallest sensible height a widget row may shrink to
+	switch info.type
+		case 'textarea'
+			h = 2 * Opt.textLineHeight + 14;
+		case 'listbox'
+			h = max(3 * Opt.listRowHeight + 14, 60);
+		otherwise
+			h = widgetRowHeight(info, Opt);
+	end
 end
 
 function info = classifyOption(optStr, numGroups, Opt)
@@ -619,7 +896,7 @@ function info = classifyOption(optStr, numGroups, Opt)
 			error('menuNN:slider:Start value must be less than end value.');
 		end
 		info.numericValue = sv;
-		return;
+		return
 	end
 
 	if ischar(optStr) && length(optStr) >= 2
@@ -638,15 +915,17 @@ function info = classifyOption(optStr, numGroups, Opt)
 				info.type = 'listbox';
 				[info.labels, info.defaultIdx] = parsePipeString(optStr(3:end));
 			case 't|'
-				info.type = 'textarea';
 				txt = optStr(3:end);
 				% Strip ¤ markers
 				txt(strfind(txt, '¤')) = [];
-				pipeIdx = strfind(txt, '|');
-				if ~isempty(pipeIdx)
+				if any(txt == '|')
+					%> a pipe makes this a multiline text box
+					info.type = 'textarea';
 					info.textValue = strrep(txt, '|', newline);
 					info.isMultiline = true;
 				else
+					%> a single line fits in a compact edit field
+					info.type = 'textedit';
 					info.textValue = txt;
 					info.isMultiline = false;
 				end
