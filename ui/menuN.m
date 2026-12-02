@@ -1,9 +1,9 @@
 function choice = menuN(mtitle, options, Opt)
-%% MENUN A modern rewrite of menuN using uifigure and uigridlayout
+%% menuN A modern rewrite of menuN using uifigure and uigridlayout
 %
 % Syntax:
-%  choice = MENUN(mtitle, options)
-%  choice = MENUN(mtitle, options, Opt)
+%  choice = menuN(mtitle, options)
+%  choice = menuN(mtitle, options, Opt)
 %
 % Input:
 %  mtitle   - [string OR cell with 2 elements] - Menu window title and message
