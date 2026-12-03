@@ -160,6 +160,13 @@ classdef animationManager < optickaCore
 		bodyHandles_	= {}
 		stimuli_		= {}
 		hasAngle_		= false(1,0)
+		%> running stimulus rotation in degrees, kept here so the sync does
+		%> not have to read+write a dynamic property per body per frame
+		angles_			= []
+		%> same bodies as a java.util.ArrayList, read in one JNI call by
+		%> stimuli/lib/opticka-physics.jar when it is available
+		bodyList_		= []
+		bulkSync_ logical = false
 		%> cached degree->pixel transform of the screenManager, so the
 		%> per-frame sync does not re-enter toPixels() for every body
 		fastSync_ logical = false
@@ -213,6 +220,7 @@ classdef animationManager < optickaCore
 				% the class lookup, so loadDyn4j checks the version Java
 				% actually reports before we use it.
 				animationManager.loadDyn4j(me.paths.whereami, me.dyn4jVersion);
+				animationManager.loadPhysicsJar(me.paths.whereami);
 				me.massType.NORMAL = javaMethod('valueOf', 'org.dyn4j.geometry.MassType', 'NORMAL');
     			me.massType.INFINITE = javaMethod('valueOf', 'org.dyn4j.geometry.MassType', 'INFINITE');
 				me.massType.FIXED_ANGULAR_VELOCITY = javaMethod('valueOf', 'org.dyn4j.geometry.MassType', 'FIXED_ANGULAR_VELOCITY');
@@ -764,34 +772,48 @@ classdef animationManager < optickaCore
 			xc = me.screenXc_;
 			yc = me.screenYc_;
 			k = rad2deg(me.timeDelta);
-			n = numel(me.bodyHandles_);
-			%> accumulate into locals: me.x(a) = ... on a handle object
-			%> re-copies and re-validates the whole property per body, which
-			%> costs more than the physics step itself for 50 bodies
-			xv = zeros(1,n);
-			yv = zeros(1,n);
-			lvv = zeros(n,2);
-			avv = zeros(1,n);
+			n = numel(me.stimuli_);
+			%> get every body's state first: either one bulk JNI call or the
+			%> per-body Body API (each call costs ~17us, which is why the
+			%> bulk path exists for 100+ bodies)
+			if me.bulkSync_
+				st = reshape(opticka.PhysicsSync.read(me.bodyList_), 5, n);
+				xv = st(1,:);
+				yv = -st(2,:);
+				vx = st(3,:);
+				vy = st(4,:);
+				avv = st(5,:);
+			else
+				xv = zeros(1,n); yv = zeros(1,n);
+				vx = zeros(1,n); vy = zeros(1,n); avv = zeros(1,n);
+				for a = 1:n
+					bd = me.bodyHandles_{a};
+					pos = bd.getWorldCenter();
+					lv = bd.getLinearVelocity();
+					xv(a) = pos.x;
+					yv(a) = -pos.y;
+					vx(a) = lv.x;
+					vy(a) = lv.y;
+					avv(a) = bd.getAngularVelocity();
+				end
+			end
+			%> keep animationManager's original spin sign convention: the
+			%> sign follows the horizontal velocity so a ball rolling right
+			%> rotates clockwise on screen
+			ng = vx <= 0;
+			avv = abs(avv);
+			avv(ng) = -avv(ng);
+			%> now write the drawing state; these are the only calls the
+			%> frame actually needs (draw() reads mvRect and angleOut)
+			angv = me.angles_;
 			for a = 1:n
-				bd = me.bodyHandles_{a};
-				pos = bd.getWorldCenter();
-				lv = bd.getLinearVelocity();
-				av = bd.getAngularVelocity();
-				xd = pos.x;
-				yd = -pos.y;
-				xv(a) = xd;
-				yv(a) = yd;
-				if lv.x > 0; av = abs(av); else; av = -abs(av); end
-				lvv(a,1) = lv.x;
-				lvv(a,2) = lv.y;
-				avv(a) = av;
 				s = me.stimuli_{a};
-				xpx = xd*pxPerDeg + xc;
-				ypx = yd*pxPerDeg + yc;
+				xpx = xv(a)*pxPerDeg + xc;
+				ypx = yv(a)*pxPerDeg + yc;
 				s.xFinal = xpx;
 				s.yFinal = ypx;
-				s.xFinalD = xd;
-				s.yFinalD = yd;
+				s.xFinalD = xv(a);
+				s.yFinalD = yv(a);
 				if s.isRect
 					r = s.mvRect;
 					if numel(r) == 4
@@ -801,12 +823,16 @@ classdef animationManager < optickaCore
 					end
 				end
 				if me.hasAngle_(a)
-					s.angleOut = s.angleOut + av*k;
+					angv(a) = angv(a) + avv(a)*k;
+					s.angleOut = angv(a);
 				end
 			end
+			me.angles_ = angv;
 			me.x = xv;
 			me.y = yv;
-			me.linearVelocity = lvv;
+			if n > 0
+				me.linearVelocity = [vx.' vy.'];
+			end
 			me.angularVelocity = avv;
 		end
 
@@ -834,6 +860,9 @@ classdef animationManager < optickaCore
 			me.bodyHandles_	= {};
 			me.stimuli_		= {};
 			me.hasAngle_	= false(1,0);
+			me.angles_		= [];
+			me.bodyList_	= [];
+			me.bulkSync_	= false;
 			me.fastSync_	= false;
 			if isa(me.world,'org.dyn4j.world.World'); me.world.removeAllBodies(); me.world.removeAllJoints(); end
 			me.world		= [];
@@ -968,6 +997,27 @@ classdef animationManager < optickaCore
 				version = char(javaMethod('getVersion', 'org.dyn4j.Version'));
 			catch
 				version = '';
+			end
+		end
+
+		% ===================================================================
+		%> @brief add the optional bulk body-read helper to the Java path
+		%>
+		%> stimuli/lib/opticka-physics.jar holds one class that reads every
+		%> tracked body with a single JNI call instead of three per body. It
+		%> is optional: without it animationManager falls back to the
+		%> per-body Body API, which is correct but ~10x slower to cross the
+		%> MATLAB/JVM bridge. Rebuild it from
+		%> stimuli/lib/src/opticka/PhysicsSync.java (see that file's header).
+		%>
+		%> @param whereami the opticka root folder
+		% ===================================================================
+		function loadPhysicsJar(whereami)
+			jarFile = fullfile(whereami, 'stimuli', 'lib', ...
+				'opticka-physics.jar');
+			if exist(jarFile, 'file') == 2 && ...
+					~any(contains(javaclasspath('-all'), 'opticka-physics'))
+				javaaddpath(jarFile);
 			end
 		end
 
@@ -1462,6 +1512,27 @@ classdef animationManager < optickaCore
 			me.y = zeros(1,n);
 			me.linearVelocity = zeros(n,2);
 			me.angularVelocity = zeros(1,n);
+			%> seed the running rotation from whatever the stimuli start at
+			me.angles_ = zeros(1,n);
+			for a = 1:n
+				if me.hasAngle_(a)
+					me.angles_(a) = me.stimuli_{a}.angleOut;
+				end
+			end
+			%> hand the same bodies to Java in one list so the whole state
+			%> can be read with a single JNI call (opticka-physics.jar)
+			me.bodyList_ = java.util.ArrayList();
+			for a = 1:n
+				me.bodyList_.add(me.bodyHandles_{a});
+			end
+			me.bulkSync_ = exist('opticka.PhysicsSync','class') == 8;
+			if me.verbose
+				if me.bulkSync_
+					fprintf('≣≣≣≣⊱ body sync: bulk (1 JNI call for %i bodies)\n',n);
+				else
+					fprintf('≣≣≣≣⊱ body sync: per-body JNI (%i bodies)\n',n);
+				end
+			end
 			%> cache the degree->pixel transform used by updateBodyPositions
 			if isscalar(me.screen) && isa(me.screen,'screenManager') && me.screen.isOpen
 				me.screenPpd_ = me.screen.ppd;

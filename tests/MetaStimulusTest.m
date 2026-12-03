@@ -195,6 +195,53 @@ classdef MetaStimulusTest < matlab.unittest.TestCase
 			reset(ms);
 		end
 
+		function testDrawBatchMatchesDraw(testCase)
+			%> the batched sprite path must be pixel-identical to draw()
+			assumeFalse(testCase, ~isempty(getenv('GITHUB_ACTIONS')), 'Skip in CI');
+			sM = screenManager; sM.windowed = [0 0 800 600];
+			sM.disableSyncTests = true; sM.visualDebug = true; sM.bitDepth = '8bit';
+			open(sM); cleanup = onCleanup(@() close(sM));
+			sp = fileparts(which('animationManager'));
+			b1 = imageStimulus('verbose', false, 'size', 3, 'xPosition', -3, ...
+				'filePath', fullfile(sp, 'ball1.png'));
+			b2 = imageStimulus('verbose', false, 'size', 4, 'xPosition', 3, ...
+				'filePath', fullfile(sp, 'ball2.png'));
+			ms = metaStimulus('verbose', false);
+			ms.stimuli = {b1 b2};
+			setup(ms, sM);
+			verifyTrue(testCase, ms.isBatchable, 'homogeneous sprites are batchable');
+			b1.angleOut = 20; b2.angleOut = -35;
+			Screen('FillRect', sM.win, sM.backgroundColour);
+			draw(ms); sM.finishDrawing();
+			imgDraw = Screen('GetImage', sM.win, [], 'backBuffer');
+			Screen('FillRect', sM.win, sM.backgroundColour);
+			drawBatch(ms); sM.finishDrawing();
+			imgBatch = Screen('GetImage', sM.win, [], 'backBuffer');
+			verifyEqual(testCase, imgBatch, imgDraw, ...
+				'drawBatch must render exactly what draw renders');
+			verifyEqual(testCase, b1.drawTick, 2, 'drawBatch increments drawTick');
+			verifyEqual(testCase, b2.drawTick, 2, 'drawBatch increments drawTick');
+			reset(ms);
+		end
+
+		function testDrawBatchFallsBackForMixedSet(testCase)
+			%> a non-sprite set must still draw, just without batching
+			assumeFalse(testCase, ~isempty(getenv('GITHUB_ACTIONS')), 'Skip in CI');
+			sM = screenManager; sM.windowed = [0 0 800 600];
+			sM.disableSyncTests = true; sM.visualDebug = true; sM.bitDepth = '8bit';
+			open(sM); cleanup = onCleanup(@() close(sM));
+			d1 = discStimulus('verbose', false, 'size', 4, 'xPosition', -3);
+			m1 = discStimulus('verbose', false, 'size', 4, 'xPosition', 3);
+			ms = metaStimulus('verbose', false);
+			ms.stimuli = {d1 m1};
+			setup(ms, sM);
+			verifyFalse(testCase, ms.isBatchable, 'non-image stimuli are not batchable');
+			drawBatch(ms);
+			verifyEqual(testCase, d1.drawTick, 1, 'fallback still draws stimulus 1');
+			verifyEqual(testCase, m1.drawTick, 1, 'fallback still draws stimulus 2');
+			reset(ms);
+		end
+
 		function testSetupWithMasks(testCase)
 			assumeFalse(testCase, ~isempty(getenv('GITHUB_ACTIONS')), 'Skip in CI');
 			sM = screenManager; sM.windowed = [0 0 800 600];

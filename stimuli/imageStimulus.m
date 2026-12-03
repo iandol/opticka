@@ -375,6 +375,46 @@ classdef imageStimulus < baseStimulus
 		end
 
 		% ===================================================================
+		%> @brief can drawBatch() render this stimulus inside a shared batch?
+		%>
+		%> A batch shares one texture filter and one global alpha, so only
+		%> untinted, unmasked sprites with a live texture qualify. This is a
+		%> capability test, not a visibility test.
+		%>
+		%> @return tf logical, true when the sprite can join a batch
+		% ===================================================================
+		function tf = canBatch(me)
+			tf = isa(me,'imageStimulus') && ~isempty(me.texture) && ...
+				all(me.texture > 0) && isempty(me.maskshader) && ...
+				all(me.colour(1:3) == 1) && numel(me.mvRect) == 4;
+		end
+
+		% ===================================================================
+		%> @brief one frame's draw arguments, applying the same tick logic as draw()
+		%>
+		%> Called by metaStimulus.drawBatch() instead of draw() so a whole
+		%> sprite set can be sent in one Screen('DrawTextures') call. The
+		%> delayTicks/offTicks bookkeeping and the drawTick counter behave
+		%> exactly as they do in draw(); texture is empty when this
+		%> stimulus must not be drawn on this frame.
+		%>
+		%> @return texture texture handle, [] when not drawn this frame
+		%> @return rect destination rectangle in pixels
+		%> @return ang rotation angle in degrees
+		% ===================================================================
+		function [texture, rect, ang] = batchArgs(me)
+			texture = [];
+			rect = me.mvRect;
+			ang = me.angleOut;
+			if ~me.isVisible; return; end
+			if me.tick >= me.delayTicks && me.tick < me.offTicks
+				texture = me.texture;
+				me.drawTick = me.drawTick + 1;
+			end
+			me.tick = me.tick + 1;
+		end
+
+		% ===================================================================
 		%> @brief Draw this stimulus object
 		%>
 		% ===================================================================

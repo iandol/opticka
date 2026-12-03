@@ -70,6 +70,8 @@ classdef metaStimulus < optickaCore
 		n
 		%> n number of mask stimuli
 		nMask
+		%> can drawBatch() render this whole set in one Screen('DrawTextures')?
+		isBatchable
 	end
 
 	%--------------------VISIBLE PROPERTIES----------%
@@ -96,6 +98,10 @@ classdef metaStimulus < optickaCore
 		n_
 		nMask_
 		ppd_
+		%> batched sprite draw state: set by setup() when every stimulus is an
+		%> imageStimulus that can share one Screen('DrawTextures') call
+		batchOK_ logical = false
+		batchFilter_ double = 1
 		%> allowed properties passed to object upon construction
 		allowedProperties = {'setChoice', 'stimulusSets', 'controlTable', 'showMask', ...
 		'maskStimuli', 'verbose', 'stimuli', 'screen', 'choice', 'fixationChoice', ...
@@ -142,8 +148,81 @@ classdef metaStimulus < optickaCore
 					setup(me.maskStimuli{i},s);
 				end
 				me.ppd_ = s.ppd;
+				me.sM = s;
+				checkBatch(me);
 			else
 				error('metaStimulus setup: no screenManager has been provided!!!')
+			end
+		end
+
+		% ===================================================================
+		%> @brief can this set be drawn with one batched texture call?
+		%>
+		%> draw() costs ~30us per stimulus, two thirds of it reading the
+		%> dynamic angleOut/alphaOut/colourOut/maskshader properties, which
+		%> is a whole frame budget at 150 sprites. The batched path needs
+		%> homogeneous untinted imageStimuli sharing one filter mode; check
+		%> that once here and fall back to draw() otherwise.
+		% ===================================================================
+		function checkBatch(me)
+			me.batchOK_ = me.n_ > 0;
+			me.batchFilter_ = 1;
+			for i = 1:me.n_
+				if ~me.batchOK_; return; end
+				s = me.stimuli{i};
+				if ~isa(s,'imageStimulus') || ~ismethod(s,'canBatch') || ...
+						~s.canBatch()
+					me.batchOK_ = false;
+					return
+				end
+				if i == 1
+					me.batchFilter_ = s.filter;
+				elseif s.filter ~= me.batchFilter_
+					me.batchOK_ = false;
+					return
+				end
+			end
+		end
+
+		% ===================================================================
+		%> @brief draw many sprites with one Screen('DrawTextures') call
+		%>
+		%> Same output as draw() for a homogeneous set of untinted
+		%> imageStimuli, but without the ~25us of per-stimulus property
+		%> reads and PTB call overhead. Tick accounting (delayTicks /
+		%> offTicks / isVisible) is preserved, so stimuli drop in and out of
+		%> the batch exactly as they would from draw().
+		%>
+		%> The batch applies ONE global alpha, passed by the caller, rather
+		%> than each stimulus's alphaOut; sets that need per-stimulus alpha
+		%> modulation should call draw() instead. Falls back to draw()
+		%> automatically when the set is not batchable.
+		%>
+		%> @param alpha globalAlpha for the whole batch, default 1
+		% ===================================================================
+		function drawBatch(me, alpha)
+			if ~exist('alpha','var') || isempty(alpha); alpha = 1; end
+			if ~me.batchOK_ || ~isempty(me.choice) || me.showMask
+				draw(me);
+				return
+			end
+			nStim = me.n_;
+			tex = zeros(1,nStim);
+			dst = zeros(4,nStim);
+			ang = zeros(1,nStim);
+			k = 0;
+			for i = 1:nStim
+				[t, r, a] = batchArgs(me.stimuli{i});
+				if ~isempty(t)
+					k = k + 1;
+					tex(k) = t;
+					dst(:,k) = r;
+					ang(k) = a;
+				end
+			end
+			if k > 0
+				Screen('DrawTextures', me.sM.win, tex(1:k), [], dst(:,1:k), ...
+					ang(1:k), me.batchFilter_, alpha);
 			end
 		end
 
@@ -705,6 +784,15 @@ classdef metaStimulus < optickaCore
 		function nMask = get.nMask(me)
 			nMask = length(me.maskStimuli);
 			me.nMask_ = nMask;
+		end
+
+		% ===================================================================
+		%> @brief get isBatchable dependent method
+		%> @param
+		%> @return v true when drawBatch() can send the set in one call
+		% ===================================================================
+		function v = get.isBatchable(me)
+			v = me.batchOK_;
 		end
 
 		% ===================================================================
