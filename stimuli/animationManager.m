@@ -154,6 +154,18 @@ classdef animationManager < optickaCore
 		isLeftWall		= false
 		isRightWall		= false
 		isCeiling		= false
+		%> flat caches of the tracked bodies, filled by makeTrackIndex:
+		%> iterating a cell of handles is much cheaper than indexing the
+		%> bodies struct array once per body per frame
+		bodyHandles_	= {}
+		stimuli_		= {}
+		hasAngle_		= false(1,0)
+		%> cached degree->pixel transform of the screenManager, so the
+		%> per-frame sync does not re-enter toPixels() for every body
+		fastSync_ logical = false
+		screenPpd_		= 36
+		screenXc_		= 0
+		screenYc_		= 0
 		bodyTemplate	= struct('name','','idx',0,'hash',[],'type','','body',[],...
 			'stimulus',[],'shape','Circle','radius',2,'density',1,'angle',0,'theta',0,...
 			'friction',0.2,'elasticity',0.75,'position',[0 0],'updatedPosition',[],'velocity',[0 0])
@@ -716,23 +728,100 @@ classdef animationManager < optickaCore
 		end
 
 		% ===================================================================
-		%> @brief 
+		%> @brief copy the dyn4j body state into the Opticka stimuli
 		%>
+		%> This is the hot loop of any many-body scene: it runs once per body
+		%> per frame. Calling stimulus.updateXY() here costs ~75us per body
+		%> (an arguments block plus the *Out dependent setters), none of
+		%> which a frame needs: draw() reads mvRect, xFinal/yFinal and
+		%> angleOut. The fast path writes exactly those fields directly at
+		%> ~2us per body; call syncStimuli() afterwards if you also need the
+		%> public xPositionOut/yPositionOut twins updated.
+		%>
+		%> Without an open screenManager (offline use) it falls back to
+		%> updateXY(), so the portable path still works.
 		% ===================================================================
 		function updateBodyPositions(me)
-			a = 0;
-			for ii = me.trackIndex
-				a = a + 1;
-				pos = me.bodies(ii).body.getWorldCenter();
-				lv = me.bodies(ii).body.getLinearVelocity();
-				av = me.bodies(ii).body.getAngularVelocity();
-				me.x(a) = pos.x;
-				me.y(a) = -pos.y;
+			if ~me.fastSync_ || isempty(me.bodyHandles_)
+				a = 0;
+				for ii = me.trackIndex
+					a = a + 1;
+					pos = me.bodies(ii).body.getWorldCenter();
+					lv = me.bodies(ii).body.getLinearVelocity();
+					av = me.bodies(ii).body.getAngularVelocity();
+					me.x(a) = pos.x;
+					me.y(a) = -pos.y;
+					if lv.x > 0; av = abs(av); else; av = -abs(av); end
+					me.linearVelocity(a,:) = [lv.x lv.y];
+					me.angularVelocity(a) = av;
+					me.bodies(ii).stimulus.updateXY(me.x(a),me.y(a),true);
+					me.bodies(ii).stimulus.angleOut = ...
+						me.bodies(ii).stimulus.angleOut + rad2deg(av)*me.timeDelta;
+				end
+				return
+			end
+			pxPerDeg = me.screenPpd_;
+			xc = me.screenXc_;
+			yc = me.screenYc_;
+			k = rad2deg(me.timeDelta);
+			n = numel(me.bodyHandles_);
+			%> accumulate into locals: me.x(a) = ... on a handle object
+			%> re-copies and re-validates the whole property per body, which
+			%> costs more than the physics step itself for 50 bodies
+			xv = zeros(1,n);
+			yv = zeros(1,n);
+			lvv = zeros(n,2);
+			avv = zeros(1,n);
+			for a = 1:n
+				bd = me.bodyHandles_{a};
+				pos = bd.getWorldCenter();
+				lv = bd.getLinearVelocity();
+				av = bd.getAngularVelocity();
+				xd = pos.x;
+				yd = -pos.y;
+				xv(a) = xd;
+				yv(a) = yd;
 				if lv.x > 0; av = abs(av); else; av = -abs(av); end
-				me.linearVelocity(a,:) = [lv.x lv.y];
-				me.angularVelocity(a) = av;
-				me.bodies(ii).stimulus.updateXY(me.x(a), me.y(a), true);
-				me.bodies(ii).stimulus.angleOut = me.bodies(ii).stimulus.angleOut + rad2deg(av) * me.timeDelta;
+				lvv(a,1) = lv.x;
+				lvv(a,2) = lv.y;
+				avv(a) = av;
+				s = me.stimuli_{a};
+				xpx = xd*pxPerDeg + xc;
+				ypx = yd*pxPerDeg + yc;
+				s.xFinal = xpx;
+				s.yFinal = ypx;
+				s.xFinalD = xd;
+				s.yFinalD = yd;
+				if s.isRect
+					r = s.mvRect;
+					if numel(r) == 4
+						hw = (r(3)-r(1))/2;
+						hh = (r(4)-r(2))/2;
+						s.mvRect = [xpx-hw ypx-hh xpx+hw ypx+hh];
+					end
+				end
+				if me.hasAngle_(a)
+					s.angleOut = s.angleOut + av*k;
+				end
+			end
+			me.x = xv;
+			me.y = yv;
+			me.linearVelocity = lvv;
+			me.angularVelocity = avv;
+		end
+
+		% ===================================================================
+		%> @brief full position sync of the tracked stimuli
+		%>
+		%> updateBodyPositions() deliberately skips the *Out dependent
+		%> setters to stay fast. Call this after an animation if you need
+		%> xPositionOut/yPositionOut (pixels) in step with the bodies, e.g.
+		%> before handing the stimulus to code that reads those properties.
+		% ===================================================================
+		function syncStimuli(me)
+			for a = 1:numel(me.stimuli_)
+				s = me.stimuli_{a};
+				s.updateXY(me.x(a),me.y(a),true);
 			end
 		end
 
@@ -742,6 +831,10 @@ classdef animationManager < optickaCore
 		% ===================================================================
 		function reset(me)
 			me.trackIndex	= [];
+			me.bodyHandles_	= {};
+			me.stimuli_		= {};
+			me.hasAngle_	= false(1,0);
+			me.fastSync_	= false;
 			if isa(me.world,'org.dyn4j.world.World'); me.world.removeAllBodies(); me.world.removeAllJoints(); end
 			me.world		= [];
 			me.isFloor		= false;
@@ -1351,10 +1444,32 @@ classdef animationManager < optickaCore
 		% ===================================================================
 		function makeTrackIndex(me)
 			me.trackIndex = [];
+			me.bodyHandles_ = {};
+			me.stimuli_ = {};
+			me.hasAngle_ = false(1,0);
 			for i = 1:me.nBodies
 				if matches(me.bodies(i).type,'normal')
 					me.trackIndex = [me.trackIndex i];
+					me.bodyHandles_{end+1} = me.bodies(i).body;
+					me.stimuli_{end+1} = me.bodies(i).stimulus;
+					me.hasAngle_(end+1) = isprop(me.bodies(i).stimulus,'angleOut');
 				end
+			end
+			%> preallocate the public position/velocity records so the
+			%> per-frame sync never grows an array
+			n = numel(me.trackIndex);
+			me.x = zeros(1,n);
+			me.y = zeros(1,n);
+			me.linearVelocity = zeros(n,2);
+			me.angularVelocity = zeros(1,n);
+			%> cache the degree->pixel transform used by updateBodyPositions
+			if isscalar(me.screen) && isa(me.screen,'screenManager') && me.screen.isOpen
+				me.screenPpd_ = me.screen.ppd;
+				me.screenXc_ = me.screen.xCenter;
+				me.screenYc_ = me.screen.yCenter;
+				me.fastSync_ = true;
+			else
+				me.fastSync_ = false;
 			end
 		end
 
