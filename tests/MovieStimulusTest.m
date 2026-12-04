@@ -217,6 +217,26 @@ classdef MovieStimulusTest < matlab.unittest.TestCase
 		end
 	end
 
+	methods (Access = private)
+		% ---------------------------------------------------------------
+		%> @brief Open a small windowed PTB screen for playback tests.
+		%> The screen is closed by the testCase teardown, so the caller does
+		%> not need to hold on to a cleanup object (which would otherwise be
+		%> destroyed when this helper returns and close the screen at once).
+		%> @param testCase the matlab.unittest TestCase
+		%> @return sM the open screenManager
+		% ---------------------------------------------------------------
+		function sM = openTestScreen(testCase)
+			sM = screenManager;
+			sM.windowed = [0 0 800 600];
+			sM.disableSyncTests = true;
+			sM.visualDebug = true;
+			sM.bitDepth = '8bit';
+			open(sM);
+			testCase.addTeardown(@() close(sM));
+		end
+	end
+
 	% ===================================================================
 	% HARDWARE TESTS (require PTB window — excluded from CI)
 	% ===================================================================
@@ -406,6 +426,149 @@ classdef MovieStimulusTest < matlab.unittest.TestCase
 			flip(sM);
 			verifyTrue(testCase, mv.isSetup, 'should be setup with circular mask');
 			reset(mv);
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief Test the playback diagnostics are present (regression).
+		% ---------------------------------------------------------------
+		function testPlaybackDiagnosticProperties(testCase)
+			mv = movieStimulus('verbose', false);
+			verifyTrue(testCase, isprop(mv, 'frameTimeIndex'), ...
+				'frameTimeIndex should be exposed for verification');
+			verifyTrue(testCase, isprop(mv, 'framesShown'), ...
+				'framesShown should be exposed for verification');
+			verifyTrue(testCase, isprop(mv, 'blockFirstFrame'), ...
+				'blockFirstFrame should be exposed');
+			verifyTrue(testCase, mv.blockFirstFrame, 'blockFirstFrame should default true');
+			verifyEqual(testCase, mv.framesShown, 0, 'framesShown should start at 0');
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief update() must re-arm playback for the next presentation.
+		%> Regression: update() used to pause and rewind the movie without
+		%> setting needPlayMovie, so nothing ever called PlayMovie again and
+		%> every later trial was static (or worse, drained the preloaded
+		%> queue at refresh rate while paused).
+		% ---------------------------------------------------------------
+		function testUpdateRearmsPlayback(testCase)
+			sM = openTestScreen(testCase);
+			mv = movieStimulus('verbose', false);
+			setup(mv, sM);
+			draw(mv); flip(sM);
+			verifyFalse(testCase, mv.needPlayMovie, ...
+				'playback should have started on the first draw');
+			update(mv);
+			verifyTrue(testCase, mv.needPlayMovie, ...
+				'update() must arm needPlayMovie so draw() restarts playback');
+			verifyEmpty(testCase, mv.buffertex, 'update() should release the drawn texture');
+			verifyEmpty(testCase, mv.frameTimeIndex, 'update() should clear the frame timestamp');
+			reset(mv);
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief Each presentation must start on frame 0 after update().
+		% ---------------------------------------------------------------
+		function testPlaybackRestartsAtFrameZero(testCase)
+			sM = openTestScreen(testCase);
+			mv = movieStimulus('verbose', false);
+			mv.specialFlags2Frame = 0; %return frame timestamps
+			setup(mv, sM);
+			for i = 1:10 %play some frames so the movie is mid-playback
+				draw(mv); flip(sM);
+			end
+			update(mv); %what runMOC does between trials
+			draw(mv); flip(sM);
+			verifyEqual(testCase, mv.frameTimeIndex, 0, 'AbsTol', 0.5/mv.fps, ...
+				'first frame of a presentation should be the frame at t=0');
+			verifyFalse(testCase, mv.needPlayMovie, ...
+				'playback should be running again after draw()');
+			reset(mv);
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief Frames must be paced by the movie clock, not by refresh.
+		%> Regression test for the core bug: a paused movie hands out its
+		%> preloaded queue one frame per GetMovieImage call, so a 25 fps
+		%> movie polled at 60 Hz plays 2.4x too fast and then freezes. Here
+		%> we require the wall-clock interval between delivered frames to
+		%> track 1/fps, and the frame count to match duration*fps.
+		% ---------------------------------------------------------------
+		function testPlaybackPacedByMovieClock(testCase)
+			sM = openTestScreen(testCase);
+			mv = movieStimulus('verbose', false);
+			mv.specialFlags2Frame = 0; %return frame timestamps
+			setup(mv, sM);
+			update(mv); %rewind + arm, as runMOC does before a trial
+			nDraw = round(sM.screenVals.fps * min(1, 2*mv.duration));
+			vbl = nan(nDraw,1); ti = nan(nDraw,1);
+			lastvbl = Screen('Flip', sM.win);
+			for i = 1:nDraw
+				draw(mv);
+				finishDrawing(sM);
+				vbl(i) = Screen('Flip', sM.win, lastvbl + sM.screenVals.halfisi);
+				lastvbl = vbl(i);
+				ti(i) = mv.frameTimeIndex;
+			end
+			ix = find(ti >= 0); %draws that delivered a new frame
+			verifyGreaterThan(testCase, numel(ix), 2, 'too few movie frames delivered');
+			firstTI = ti(ix(1));
+			verifyEqual(testCase, firstTI, 0, 'AbsTol', 0.5/mv.fps, ...
+				'presentation should start on the frame at t=0');
+			medWall = median(diff(vbl(ix)));
+			verifyEqual(testCase, medWall, 1/mv.fps, 'AbsTol', 0.5/mv.fps, ...
+				'frames must be delivered at the movie frame rate, not the refresh rate');
+			expected = min(mv.duration, nDraw/sM.screenVals.fps) * mv.fps;
+			verifyLessThanOrEqual(testCase, abs(numel(ix) - expected), 0.35*expected, ...
+				'number of frames should match duration*fps');
+			reset(mv);
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief framesShown must count delivered frames and reset.
+		% ---------------------------------------------------------------
+		function testFramesShownCounter(testCase)
+			sM = openTestScreen(testCase);
+			mv = movieStimulus('verbose', false);
+			setup(mv, sM);
+			for i = 1:20
+				draw(mv); flip(sM);
+			end
+			verifyGreaterThan(testCase, mv.framesShown, 1, ...
+				'framesShown should count delivered frames');
+			reset(mv);
+			verifyEqual(testCase, mv.framesShown, 0, 'reset should zero framesShown');
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief Full MOC-style trial loop via movieTrialHarness.
+		%> This is the end-to-end regression: every trial must start on
+		%> frame 0 and play its frames at the movie frame rate.
+		% ---------------------------------------------------------------
+		function testTrialHarnessPlaysFrames(testCase)
+			res = movieTrialHarness('nTrials', 3, 'nFiller', 4, 'warmUp', 0.5);
+			verdicts = {res.trials.verdict};
+			verifyTrue(testCase, all(strcmp(verdicts, 'OK')), ...
+				sprintf('every trial should play correctly, got: %s', ...
+				strjoin(verdicts, ', ')));
+			for i = 1:numel(res.trials)
+				verifyEqual(testCase, res.trials(i).firstTimeIndex, 0, ...
+					'AbsTol', 0.5/res.movieFps, 'each trial should start on frame 0');
+			end
+		end
+
+		% ---------------------------------------------------------------
+		%> @brief Trial loop with a blank shorter than the stimulus list.
+		%> runMOC dispatches update() for one stimulus per blank frame; when
+		%> the blank is too short the remaining stimuli are flushed before
+		%> the stimulus is shown, so the movie must still start at frame 0.
+		% ---------------------------------------------------------------
+		function testTrialHarnessShortBlank(testCase)
+			res = movieTrialHarness('nTrials', 3, 'nFiller', 8, 'isTime', 0.08, ...
+				'warmUp', 0.5);
+			verdicts = {res.trials.verdict};
+			verifyTrue(testCase, all(strcmp(verdicts, 'OK')), ...
+				sprintf('short blank should still play correctly, got: %s', ...
+				strjoin(verdicts, ', ')));
 		end
 	end
 end

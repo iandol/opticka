@@ -246,7 +246,7 @@ classdef imageStimulus < baseStimulus
 				me.currentFile = '';
 			end
 
-			if ~isempty(map) % this was an indexed image
+			if exist('map','var') && ~isempty(map) % this was an indexed image
 				me.matrix = ind2rgb(me.matrix,map);
 			end
 

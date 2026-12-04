@@ -1,9 +1,61 @@
 % ========================================================================
 %> @brief movieStimulus is the class for movie based stimulus objects
 %>
+%> Wraps the Psychtoolbox movie engine (Screen OpenMovie / PlayMovie /
+%> GetMovieImage / SetMovieTimeIndex, i.e. GStreamer underneath) in the
+%> baseStimulus API, with double buffering so that a movie can be drawn
+%> alongside other stimuli without blocking the display loop.
 %>
+%> == Playback model =====================================================
+%> A movie is only decoded while it is being shown:
+%>   - setup() -> loadMovie() opens the file and arms needPlayMovie.
+%>   - draw() starts playback (Screen PlayMovie rate 1) on the first frame
+%>     of a presentation and fetches that frame with waitForImage=1, so the
+%>     presentation starts on the frame at t=0.
+%>   - update() (called by runMOC during the inter-trial blank, or by a
+%>     state file at a trial transition) pauses the movie, rewinds it to
+%>     t=0, releases the buffered textures and re-arms needPlayMovie for
+%>     the next presentation.
 %>
-%> Copyright ©2014-2022 Ian Max Andolina — released: LGPL3, see LICENCE.md
+%> == Caveats ============================================================
+%> [1] NEVER poll a paused movie across flips. While playback is paused,
+%>     Screen('GetMovieImage') ignores the movie clock and hands out the
+%>     preloaded frame queue one texture per call, i.e. one frame per
+%>     display refresh. A 25 fps movie polled at 60 Hz therefore plays
+%>     2.4x too fast, then sits static on its last frame once the queue is
+%>     exhausted. This is why update() re-arms needPlayMovie and draw()
+%>     always starts playback before polling. Do not "fix" a static movie
+%>     by polling harder; start playback instead.
+%> [2] blocking = 1 makes GetMovieImage wait for each frame. It is only
+%>     useful for offline/benchmark work: while waiting no other stimulus
+%>     is animated and the loop can stall for hundreds of ms at a loop
+%>     point. Leave blocking = 0 for experiments.
+%> [3] For compressed movies with B-frames (H.264 in .mp4/.mov) GStreamer
+%>     needs 1-2 frames of reorder delay after a seek, so the first frame
+%>     presented after a rewind (and at each loop point) is typically 2
+%>     frames into the movie (~80 ms at 25 fps). This is a movie engine
+%>     limitation, reproducible with Screen('SetMovieTimeIndex') and
+%>     'fortimeindex' outside Opticka; PNG/MJPEG .avi files start exactly
+%>     on frame 0.
+%> [4] The first frame of a presentation is fetched with waitForImage=1 to
+%>     guarantee it is on screen at the first flip. For very large frames
+%>     (1080p+) that fetch can cost ~20 ms (texture upload) and may drop
+%>     the first stimulus frame; set blockFirstFrame = false when starting
+%>     two frames later matters more than an exact frame-0 onset.
+%> [5] preloadSecs only sizes the decoder read-ahead buffer: it does not
+%>     decouple presentation from the movie clock, and a large buffer makes
+%>     the paused-queue behaviour of [1] worse.
+%> [6] Frame pacing is driven by the movie clock, which PTB only advances
+%>     while playback is active; do not pause and restart a movie within a
+%>     single presentation.
+%>
+%> Use frameTimeIndex (exact presentation timestamp of the last fetched
+%> frame) and framesShown (count of delivered frames) to verify playback.
+%> tests/movieTrialHarness.m runs a complete MOC-style trial loop and
+%> reports frames/pacing per trial, tests/MovieStimulusTest.m holds the
+%> regression tests for [1].
+%>
+%> Copyright ©2014-2026 Ian Max Andolina — released: LGPL3, see LICENCE.md
 % ========================================================================	
 classdef movieStimulus < baseStimulus	
 	properties %--------------------PUBLIC PROPERTIES----------%
@@ -24,13 +76,22 @@ classdef movieStimulus < baseStimulus
 		selection double		= 0
 		%> autoShuffle: time in secs to shuffle to a new video, 0 disables
 		autoShuffle				= 0
-		%> do we block when getting a frame? This is important, as if it is 1
-		%> then you will drop frames waiting for the the synced video frame.
-		%> Set to 0 to use double buffering to keep drawing the previous frame
-		%> unitl a new frame is ready, ensuring other stimuli animate
-		%> smoothly alongside the video. 
+		%> do we block when getting a frame? Default 0 (non-blocking): a new
+		%> frame texture is drawn when PTB delivers it and the previous one is
+		%> kept in buffertex otherwise, so other stimuli keep animating and
+		%> presentation is paced by the movie clock. Set to 1 only for
+		%> offline/benchmark work: GetMovieImage then waits for every frame,
+		%> which stalls the whole display loop (hundreds of ms at a loop
+		%> point) and drops frames of the other stimuli. See class help [2].
 		blocking double = 0
-		%> how to handle looping (1 = PTB default)
+		%> fetch the first frame of each presentation with waitForImage=1 so
+		%> the movie starts on frame 0 at the first flip. Costs one short wait
+		%> per presentation (tens of ms for 1080p+ frames); disable when a
+		%> late start matters less than the onset frame budget. See [4].
+		blockFirstFrame logical = true
+		%> how to handle looping (1 = PTB default). Looping requires a seek
+		%> back to the start, so with H.264 movies the loop point also skips
+		%> the first 1-2 frames (see class help [3]).
 		loopStrategy double		= 1
 		%> pixel format for opening movie? 6 is more efficient if H264
 		%> used. 1 = Luminance/Greyscale image, 2 = Luminance+Alpha, 
@@ -40,7 +101,10 @@ classdef movieStimulus < baseStimulus
 		%> 7 or 8 = Y8-Y800 planar format, using GLSL shaders, 
 		%> 9 = 16 bit Luminance, 10 = 16 bpc RGBA image
 		pixelFormat double = []
-		%> how many seconds to preload, -1 tries all, 1 secs is PTB default
+		%> how many seconds to preload, -1 tries all, 1 secs is PTB default.
+		%> This only sizes the decoder read-ahead buffer; frames are still
+		%> released against the movie clock while playing. A large buffer
+		%> makes the paused-movie behaviour in the class help [1] worse.
 		preloadSecs double = 1
 		%> additional special flags, numbers can be added together
 		%> 1 = Use YUV video decoding instead of RGBA
@@ -62,6 +126,8 @@ classdef movieStimulus < baseStimulus
 		%> special flags for 'GetMovieImage'
 		%> 1 = don't return any time info (maybe slightly faster?)
 		%> 2 = don't return any textures, for bechmarking.
+		%> Set to 0 to get frameTimeIndex and PTB's skipped-frame detector;
+		%> with 1 frameTimeIndex is always 0 and frame drops are not reported.
 		specialFlags2Frame double = 1
 		%> live mask out a colour? e.g. [0 0 0]
 		mask double				= []
@@ -72,7 +138,9 @@ classdef movieStimulus < baseStimulus
 	end
 
 	properties (Hidden = true)
-		%> async setting for OpenMovie, 4 may help performance, see OpenMovie help
+		%> async setting for OpenMovie, see OpenMovie help. Flag 4 disables the
+		%> automatic frame dropping used to keep audio/video sync, in which case
+		%> you must pace presentation yourself against frameTimeIndex.
 		async				= []
 	end
 	
@@ -93,7 +161,19 @@ classdef movieStimulus < baseStimulus
 		fps
 		width
 		height
+		%> estimated frame count (duration * fps). PTB's exact count is only
+		%> returned when OpenMovie is asked for it, which is slow as it counts
+		%> every frame, so it is estimated here.
 		count
+		%> presentation timestamp (seconds) of the most recently fetched
+		%> movie frame: the exact frame identity from Screen GetMovieImage.
+		%> -1 when no new frame was delivered by that call; always 0 when
+		%> specialFlags2Frame == 1 (no time info requested).
+		frameTimeIndex
+		%> number of movie frames actually delivered to the screen since
+		%> setup/reset. Use it to verify each trial played its frames: expect
+		%> ~duration*fps frames per presentation, not screen refresh rate.
+		framesShown double = 0
 	end
 	
 	properties (SetAccess = protected, GetAccess = public, Transient = true, Hidden = true)
@@ -116,7 +196,7 @@ classdef movieStimulus < baseStimulus
 
 	properties (SetAccess = protected, GetAccess = ?baseStimulus)
 		%> properties to not show in the UI panel
-		ignorePropertiesUI = {'alpha','type'}
+		ignorePropertiesUI = {'alpha','type','frameTimeIndex','framesShown'}
 	end
 	
 	properties (SetAccess = protected, GetAccess = protected)
@@ -124,12 +204,12 @@ classdef movieStimulus < baseStimulus
 		msrcMode			= 'GL_SRC_ALPHA'
 		mdstMode			= 'GL_ONE_MINUS_SRC_ALPHA'
 		%> allowed properties passed to object upon construction
-		allowedProperties = {'filePath', 'blocking', 'pixelFormat', 'preloadSecs', ...
+		allowedProperties = {'filePath', 'blocking', 'blockFirstFrame', 'pixelFormat', 'preloadSecs', ...
 			'specialFlagsOpen', 'specialFlagsFrame', 'specialFlags2Frame', 'loopStrategy', ...
 			'mask', 'maskTolerance', 'enforceBlending', 'direction','selection','circularMask', 'sigma'}
 		%> properties to not create transient copies of during setup phase
 		ignoreProperties = {'masktex','circularMask','buffertex', 'colorMaskShader', 'maskshader', 'screenVals', 'movie', 'duration', ...
-			'fps', 'width', 'height', 'count', 'scale', 'filePath', 'pixelFormat', ...
+			'fps', 'width', 'height', 'count', 'frameTimeIndex', 'framesShown', 'scale', 'filePath', 'pixelFormat', ...
 			'preloadSecs', 'specialFlagsOpen', 'specialFlagsFrame', 'specialFlags2Frame', ...
 			'loopStrategy','needPlayMovie'}
 	end
@@ -244,8 +324,18 @@ classdef movieStimulus < baseStimulus
 		% ===================================================================
 		function update(me)
 			me.rewindAnimator();
-			try Screen('PlayMovie', me.movie, 0); end
-			Screen('SetMovieTimeIndex', me.movie, 0); %reset movie time
+			%> Stop and rewind movie playback, then arm needPlayMovie so that
+			%> draw() restarts playback (Screen PlayMovie) on the first frame
+			%> of the next presentation. Pausing alone is not enough: a paused
+			%> movie hands out its preloaded frame queue at display refresh
+			%> rate (class help caveat [1]), so it would play too fast and
+			%> then sit static on its last frame. Never poll a paused movie
+			%> across flips; always start playback first.
+			if ~isempty(me.movie)
+				try Screen('PlayMovie', me.movie, 0); end
+				try Screen('SetMovieTimeIndex', me.movie, 0); end %reset movie time
+				me.needPlayMovie = true;
+			end
 			if ~isempty(me.texture) && me.texture > 0 && Screen(me.texture,'WindowKind') == -1
 				try Screen('Close',me.texture); end %#ok<*TRYNC>
 			end
@@ -253,6 +343,7 @@ classdef movieStimulus < baseStimulus
 				try Screen('Close',me.buffertex); end 
 			end
 			me.texture = []; me.buffertex = [];
+			me.frameTimeIndex = [];
 			resetTicks(me);
 			if ~matches(me.currentFile,me.filePaths{getP(me, 'selection')})
 				me.currentFile = me.filePaths{getP(me, 'selection')};
@@ -348,10 +439,17 @@ classdef movieStimulus < baseStimulus
 		% ===================================================================
 		function draw(me)
 			if me.isVisible && me.tick >= me.delayTicks && me.tick < me.offTicks
-				if me.needPlayMovie
+				firstFrame = false;
+				if me.needPlayMovie && ~isempty(me.movie)
 					Screen('PlayMovie', me.movie, 1, me.loopStrategy);
 					me.shuffleTime = GetSecs;
 					me.needPlayMovie = false;
+					%> Fetch the first frame of this presentation with
+					%> waitForImage=1 so the movie starts on frame 0 rather than
+					%> waiting for the decoder during the trial. Costs a short
+					%> wait (see class help [4]); H.264 still starts 1-2 frames
+					%> late because of the decoder reorder delay ([3]).
+					firstFrame = true;
 				end
 
 				if ~isempty(me.lockAngle); angle = me.directionOut+me.lockAngle; else; angle = me.angleOut; end
@@ -363,7 +461,23 @@ classdef movieStimulus < baseStimulus
 					activeShader = me.maskshader;
 				end
 
-				me.texture = Screen('GetMovieImage', me.sM.win, me.movie, me.blocking, [], me.specialFlagsFrame, me.specialFlags2Frame);
+				%> wait only for the first frame of a presentation or when
+				%> blocking is requested, otherwise poll so the rest of the
+				%> display loop keeps running (class help [1], [2])
+				[me.texture, me.frameTimeIndex] = Screen('GetMovieImage', me.sM.win, me.movie, ...
+					double(me.blocking || (firstFrame && me.blockFirstFrame)), [], ...
+					me.specialFlagsFrame, me.specialFlags2Frame);
+				if isequal(me.texture, -1) && me.loopStrategy > 0
+					%> -1 means the movie is stopped at its end (no more
+					%> frames will become ready). This happens if update()
+					%> was not dispatched for this stimulus during the
+					%> inter-trial blank, so rewind and restart playback
+					%> here rather than sitting static on the last frame.
+					Screen('SetMovieTimeIndex', me.movie, 0);
+					Screen('PlayMovie', me.movie, 1, me.loopStrategy);
+					[me.texture, me.frameTimeIndex] = Screen('GetMovieImage', me.sM.win, me.movie, ...
+						1, [], me.specialFlagsFrame, me.specialFlags2Frame);
+				end
 				if ~isempty(me.texture) && me.texture > 0
 					if ~isempty(me.buffertex) && me.buffertex > 0 ...
 					&& Screen(me.buffertex,'WindowKind') == -1
@@ -373,6 +487,7 @@ classdef movieStimulus < baseStimulus
 						angle,[],[],[],activeShader);
 					me.buffertex = me.texture; %copy new texture to buffer
 					me.texture = [];
+					me.framesShown = me.framesShown + 1;
 				elseif ~isempty(me.buffertex) && me.buffertex > 0
 					Screen('DrawTexture', me.sM.win, me.buffertex, [], me.mvRect,...
 						angle,[],[],[],activeShader)
@@ -434,6 +549,7 @@ classdef movieStimulus < baseStimulus
 			me.buffertex = []; me.texture = []; ndrop = 0;
 			if ~isempty(me.movie)
 				try ndrop = Screen('Playmovie', me.movie, 0); end %#ok<*TRYNC>
+				if isempty(ndrop); ndrop = -1; end
 				fprintf('---> Number of dropped movie frames: %i\n',ndrop)
 				try Screen('CloseMovie', me.movie); end
 			end
@@ -467,6 +583,8 @@ classdef movieStimulus < baseStimulus
 			me.fps = [];
 			me.width = [];
 			me.height = [];
+			me.frameTimeIndex = [];
+			me.framesShown = 0;
 			me.inSetup = false; me.isSetup = false;
 		end
 
@@ -533,7 +651,11 @@ classdef movieStimulus < baseStimulus
 			[me.movie, me.duration, me.fps, me.width, me.height] = Screen('OpenMovie', ...
 				me.sM.win, me.currentFile, me.async, me.preloadSecs, me.specialFlagsOpen, me.pixelFormat);
 
-			fprintf('\n--->>> movieStimulus: %s\n\t%.2f seconds duration, %i frames @ %f fps, w x h = %i x %i, in %ims\n', ...
+			%> PTB only returns the exact frame count when asked for it, which
+			%> is slow (it counts every frame), so estimate it for reporting
+			me.count = round(me.duration * me.fps);
+
+			fprintf('\n--->>> movieStimulus: %s\n	%.2f seconds duration, %i frames @ %f fps, w x h = %i x %i, in %ims\n', ...
 				me.currentFile, me.duration, me.count, me.fps, me.width, me.height, round(toc(t)*1e3));
 			fprintf('\tBlocking: %i | Loop: %i | Preloadsecs: %i | Pixelformat: %i | Flags: %i\n', me.blocking, ...
 				me.loopStrategy, me.preloadSecs, me.pixelFormat, me.specialFlagsOpen);
@@ -579,7 +701,12 @@ classdef movieStimulus < baseStimulus
 		function checkfilePath(me)
 			me.filePaths = {};
 			me.filePath = regexprep(me.filePath, '^~\/', [getenv('HOME') filesep]);
-			if isempty(me.filePath) || (me.selection==0 &&	exist(me.filePath,'file') ~= 2 && exist(me.filePath,'file') ~= 7)%use our default
+			%> fall back to our default movie when nothing usable was given:
+			%> no path at all, or a path that is neither a file nor a folder
+			%> (previously that left filePaths empty and setup() failed later
+			%> with an obscure "Index exceeds array bounds")
+			if isempty(me.filePath) || (me.selection <= 1 ...
+					&& exist(me.filePath,'file') ~= 2 && exist(me.filePath,'dir') ~= 7)
 				p = mfilename('fullpath');
 				p = fileparts(p);
 				me.filePath = [p filesep 'monkey-dance.avi'];

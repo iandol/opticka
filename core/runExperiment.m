@@ -2689,6 +2689,18 @@ classdef runExperiment < optickaCore
 					end
 					setStrobeValue(me,me.strobe.stimOFFValue);%get the strobe word to signify stimulus OFF ready
 				else %we have to show the new run on the next flip
+					% any stimuli the staggered dispatch above did not
+					% reach (short inter-trial time or a long stimulus
+					% list) must still be updated before they are shown,
+					% otherwise they keep their previous-trial state
+					% (e.g. a movieStimulus stays paused on its last
+					% frame). blankTick is the number of blank frames
+					% elapsed, so blankTick-2 is the last stimulus index
+					% that was dispatched.
+					updated = min(max(me.task.blankTick - 2, 0), me.stimuli.n);
+					for i = updated+1:me.stimuli.n
+						update(me.stimuli, i);
+					end
 					me.task.switchTime=me.task.switchTime+me.task.trialTime; %update our timer
 					me.task.switchTick=me.task.switchTick+(ceil(me.task.trialTime*me.screenVals.fps)); %update our timer
 					me.task.isBlank = false;

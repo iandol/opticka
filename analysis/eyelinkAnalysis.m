@@ -607,9 +607,9 @@ classdef eyelinkAnalysis < analysisCore
 			if ~exist('seperateVars','var') || ~islogical(seperateVars); seperateVars = false; end
 			if ~exist('name','var') || isempty(name)
 				if isnumeric(select) && length(select) > 1
-					name = [me.file ' | Select: ' num2str(length(select)) ' trials'];
+					name = ['opticka: ' me.file ' | Select: ' num2str(length(select)) ' trials'];
 				else
-					name = [me.file ' | Select: ' num2str(select)];
+					name = ['opticka: ' me.file ' | Select: ' num2str(select)];
 				end
 			end
 			if ~exist('handle','var'); handle = []; end
@@ -2128,10 +2128,16 @@ classdef eyelinkAnalysis < analysisCore
 			end
 			
 			% time range for correct trials
-			tr = [me.trials(me.correct.idx).timeRange] .* 1e-3;
-			tr = reshape(tr,[2,length(me.correct.idx)])';
-			me.correct.timeRange = tr;
-			me.plotRange = [max(tr(:,1)) min(tr(:,2))];
+			if ~isempty(me.correct.idx)
+				tr = [me.trials(me.correct.idx).timeRange] .* 1e-3;
+				tr = reshape(tr,[2,length(me.correct.idx)])';
+				me.correct.timeRange = tr;
+				me.plotRange = [min(tr(:,1)) max(tr(:,2))];
+			end
+
+			if any(isempty(me.plotRange))
+				me.plotRange = [-0.4 1];
+			end
 
 			if max(abs(me.trialList)) == 1010 && min(abs(me.trialList)) == 1010
 				me.needOverride = true;

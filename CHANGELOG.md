@@ -123,6 +123,33 @@
 
 ### Bug Fixes
 
+* **`movieStimulus` played too fast then froze in `runMOC` tasks** — `update()`
+  paused the movie (`Screen('PlayMovie', movie, 0)`) and rewound it but never
+  re-armed `needPlayMovie` (only `loadMovie()` did), so playback was never
+  restarted. PTB ignores the movie clock while a movie is paused: each
+  `Screen('GetMovieImage')` hands out one preloaded frame, so a 25 fps movie
+  polled at 60 Hz drained its whole queue in ~0.4 s (2.4x too fast) and then
+  sat static on its last frame; a trial for which `update()` was never
+  dispatched stayed static forever. `update()` now re-arms playback, `draw()`
+  starts it on the first frame of each presentation (fetching that frame with
+  `waitForImage=1` so the trial lands on frame 0) and restarts a movie found
+  stopped at its end. The new `blockFirstFrame` option disables the
+  first-frame wait for very large movies, and the new `frameTimeIndex` /
+  `framesShown` properties expose the exact presentation timestamp and the
+  number of delivered frames so playback can be verified. The class help now
+  documents the playback model and the engine caveats (paused polling, the
+  2-frame start offset of H.264 after a seek, blocking-mode stalls).
+* **`runMOC` could skip stimulus updates on a short inter-trial blank** — the
+  per-blank-frame dispatch `update(stimuli, blankTick-2)` only covers
+  `blankTick <= nStimuli+2`, so with a short `isTime` (or many stimuli) the
+  last stimuli were never updated before being shown, which left a movie
+  paused on its last frame. `updateMOCTask` now flushes any stimulus the
+  staggered dispatch did not reach just before the stimulus is shown.
+* **`movieStimulus` failed obscurely when the movie file was missing** — an
+  explicit `filePath` that does not exist left `filePaths` empty and `setup()`
+  died with `Index exceeds array bounds`; `checkfilePath` now falls back to
+  the default movie, and `count` is estimated from `duration*fps` instead of
+  printing an empty frame count.
 * **`menuN` radio buttons only worked on R2026b** — a radio button could only
   be parented to a `ButtonGroup` until R2026b, which added figures, tabs, panels
   and grid layouts as parents together with the new `uiselectiongroup`; on
@@ -207,6 +234,16 @@
 
 ### Tests
 
+* **Movie playback regression tests** — the new `tests/movieTrialHarness.m`
+  replays a complete MOC-style trial loop (warm up, blank with the staggered
+  `update(stimuli,i)` dispatch, draw/animate/flip) on a metaStimulus and
+  reports per trial the delivered frames, their rate, the first frame's
+  timestamp and the static tail. `MovieStimulusTest` gained
+  `testUpdateRearmsPlayback`, `testPlaybackRestartsAtFrameZero`,
+  `testPlaybackPacedByMovieClock`, `testFramesShownCounter`,
+  `testTrialHarnessPlaysFrames` and `testTrialHarnessShortBlank`; the four
+  playback tests fail on the pre-fix class (frames arrive every 16.7 ms
+  instead of 40 ms) and pass after it.
 * **New unit test suite** (`tests/`) — 38 class-based test files covering the
   stimulus classes (grating, gabor, log-gabor, revcor, dots, ndots, image,
   movie, checkerboard, polar board/grating, aprilTag, bar, disc, spot, dotline,
