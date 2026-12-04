@@ -266,8 +266,32 @@ classdef animationManager < optickaCore
 			% get values from the stimulus
 			thisX = stimulus.xPosition;
 			thisY = stimulus.yPosition;
-			sz = stimulus.getP('size');
-			if stimulus.szIsPx; sz = sz / stimulus.ppd; end
+			%> size in degrees. getP('size') is not consistent across the
+			%> stimulus classes: an imageStimulus reports its size in degrees
+			%> while a gratingStimulus/polarGratingStimulus reports its pixel
+			%> size (size 5 deg -> getP 180 at ppd 36), which would make a
+			%> circle body of radius 90 degrees and explode the world. Take
+			%> the pixel size that baseStimulus maintains for the drawn rect
+			%> and convert it, falling back to the old behaviour.
+			szPx = stimulus.szPx;
+			rPx = stimulus.mvRect;
+			if ~isempty(rPx) && numel(rPx) == 4
+				rPx = RectWidth(rPx);
+			else
+				rPx = [];
+			end
+			if ~isempty(szPx) && isscalar(szPx) && isfinite(szPx) && szPx > 0
+				sz = szPx / stimulus.ppd;
+			elseif ~isempty(rPx) && isfinite(rPx) && rPx > 0
+				sz = rPx / stimulus.ppd;
+			else
+				sz = stimulus.getP('size');
+				if stimulus.szIsPx; sz = sz / stimulus.ppd; end
+			end
+			if isempty(sz) || ~isfinite(sz) || sz <= 0
+				sz = stimulus.getP('size');
+				if stimulus.szIsPx; sz = sz / stimulus.ppd; end
+			end
 			bw = stimulus.getP('barWidth');
 			bh = stimulus.getP('barHeight');
 			sc = stimulus.getP('scale');

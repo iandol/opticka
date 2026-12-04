@@ -203,6 +203,27 @@ classdef AnimationManagerTest < matlab.unittest.TestCase
 			verifyEqual(testCase, am.nBodies, 1, 'nBodies should be 1');
 		end
 
+		function testAddBodyUsesDrawnSize(testCase)
+			%> gratingStimulus.getP('size') reports pixels after setup (5 deg
+			%> -> 180 at ppd 36) while an imageStimulus reports degrees. A naive
+			%> addBody therefore made a 5 deg grating a 90 deg radius circle,
+			%> and the resulting body overlap ejected every body out of the
+			%> world. Bodies must be sized from the drawn size (szPx/mvRect).
+			%> Stimuli whose size is already pixels (szIsPx true) keep the old
+			%> path, so this only changes the classes that report pixels while
+			%> szIsPx is false.
+			am = makeAM(testCase);
+			g = gratingStimulus('verbose', false, 'size', 5, 'name', 'gt1');
+			%> what setup() leaves behind: a 180x180 px mvRect and szPx = 180,
+			%> after which getP('size') also reports 180
+			g.mvRect = [0 0 180 180];
+			addBody(am, g, 'Circle');
+			gt = am.getBody('gt1', 'struct');
+			verifyTrue(testCase, abs(gt.radius - 2.5) < 1e-9, ...
+				'a 5 deg grating must get a 2.5 deg radius body');
+			verifyEqual(testCase, am.nBodies, 1, 'one body');
+		end
+
 		function testAddMultipleBodies(testCase)
 			am = makeAM(testCase);
 			d1 = discStimulus('verbose', false, 'name', 'd1');
