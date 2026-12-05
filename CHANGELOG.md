@@ -116,9 +116,11 @@
   documentation is inline rather than one long comment line.
 * **arduinoManager** — when `IOPort` cannot open the port, the warning now
   points at `~/.Psychtoolbox` Display++ configuration files that can claim it.
-* **addOptickaToPath** — also excludes `tests`, `images`, `resources` and
-  `media`, so test helpers no longer shadow library functions (`runOptickaTests`
-  asks you to `addpath('tests')`).
+* **addOptickaToPath** — now adds an explicit whitelist of code folders rather
+  than `genpath` plus a blacklist, so `help/`, `docs/`, the Java sources under
+  `stimuli/lib`, `tests/` and `ci/` never reach the search path. Add a new code
+  folder to `pathFolders` in `addOptickaToPath.m` or its functions will not be
+  found (`runOptickaTests` still asks you to `addpath('tests')`).
 * **optickaCore** — version 2.18.15; `verbose` is a validated logical.
 
 ### Bug Fixes

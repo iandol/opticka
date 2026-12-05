@@ -1,6 +1,9 @@
 function addOptickaToPath(addPTB)
-% adds opticka to path, ignoring unneeded folders. Also ensures other
-% related code folders are present.
+% adds opticka to path from an explicit whitelist of code folders, so
+% documentation, tests, Java sources and the CI harness stay off the search
+% path. Also ensures other related code folders are present. When you add a
+% new code folder to the repository, add it to pathFolders below or its
+% functions will not be found.
 
 % in general we do not want to add PTB paths as this is done by
 % SetupPsychToolbox, but for CI tasks it may be necessary to at least have
@@ -28,16 +31,36 @@ if any(oldPath)
 	rmpath(mpath{oldPath});
 end
 
-% add new paths
-opaths			= genpath(opath); 
-opaths			= strsplit(opaths,pathsep);
-sep 			= regexptranslate('escape',filesep);
-pathExceptions	= ["/.git" "/.github" "/.vscode" ...
-	"/adio" "/arduino" "photodiode" "/+uix" ...
-	"/+zmq" "/+uiextras" "/tests" "/images" "/resources" ...
-	"/media" "/legacy" "/html" "/doc" "ci/"];
-qAdd 			= contains(opaths,pathExceptions); % true where exceptions match
-addpath(opaths{~qAdd}); 
+% add new paths from an explicit whitelist: only folders holding runtime
+% code go on the path. Documentation (help/, docs/), Java sources and jars
+% (stimuli/lib), the unit tests (tests/) and the CI harness (ci/) are
+% deliberately excluded. Folders are listed relative to the repository root;
+% the root itself holds optickaRoot, optickaTest and optickaBehaviourTest so
+% it is added as well.
+pathFolders		= [ ...
+	"analysis"
+	"calibration"
+	"communication"
+	fullfile("communication","omniplex")
+	fullfile("communication","omniplex","nex")
+	fullfile("communication","omniplex","ReadPLX")
+	"core"
+	"CoreProtocols"
+	"data"
+	"eyetracker"
+	"stimuli"
+	"tools"
+	"ui"];
+
+folderPath		= fullfile(opath,pathFolders);
+qExist			= isfolder(folderPath); %> a partial checkout should not error
+if any(~qExist)
+	warning('addOptickaToPath:missingFolder', ...
+		'Whitelisted folder(s) not found in %s: %s', ...
+		opath, strjoin(cellstr(pathFolders(~qExist)), ', '));
+end
+addPath			= cellstr([string(opath); folderPath(qExist)]);
+addpath(addPath{:}); %> addpath does not accept a string array
 
 % Define the parent folder and the string array of optional project folder names
 % If they exist in the same folder that opticka is stored, add them to
@@ -54,8 +77,15 @@ for i = 1:length(folderNames)
 	% Check if the folder exists
 	if isfolder(folderPath)
 		if strcmp(folderNames(i), "Psychtoolbox")
+			%> PTB is a third-party tree we cannot whitelist, so keep an
+			%> exclusion list for the folders inside it that hold docs, tests,
+			%> images or version control data
+			pathExceptions = ["/.git" "/.github" "/.vscode" ...
+				"/adio" "/arduino" "photodiode" "/+uix" ...
+				"/+zmq" "/+uiextras" "/tests" "/images" "/resources" ...
+				"/media" "/legacy" "/html" "/doc" "ci/"];
 			ptbPaths = strsplit(genpath(folderPath),pathsep);
-			qAdd 	 = contains(ptbPaths,pathExceptions); % true where exceptions match
+			qAdd	 = contains(ptbPaths,pathExceptions); % true where exceptions match
 			addpath(ptbPaths{~qAdd});
 			fprintf('Additionally added to path with subfolders: %s\n', folderPath);
 		else
