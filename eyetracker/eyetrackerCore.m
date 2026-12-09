@@ -1144,9 +1144,18 @@ classdef eyetrackerCore < optickaCore
 		%> @brief draw the fixation box on the tracker display
 		%>
 		% ===================================================================
-		function trackerDrawText(me,textIn)
-			if ~exist('textIn','var') || me.isOff || ~me.isConnected || ~me.operatorScreen.isOpen; return; end
-			drawText(me.operatorScreen, textIn);
+		function trackerDrawText(me,textIn, x, y)
+			arguments
+				me
+				textIn string		= ""
+				x double		= NaN
+				y double		= NaN
+			end
+			if me.isOff || ~me.isConnected || ~me.operatorScreen.isOpen; return; end
+			if strlength(string(textIn)) == 0; return; end
+			if isempty(x) || any(isnan(x)); x = (-me.xCenter / me.ppd_) + 0.25; end
+			if isempty(y) || any(isnan(y)); y = (-me.yCenter / me.ppd_) + 0.25; end
+			drawText(me.operatorScreen, textIn, x, y);
 		end
 
 		% ===================================================================

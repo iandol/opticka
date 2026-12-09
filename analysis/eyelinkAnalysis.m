@@ -78,13 +78,13 @@ classdef eyelinkAnalysis < analysisCore
 		resolution									= [ 1920 1080 ]
 		%> NystromHolmqvist2010 saccade classifier parameters struct
 		ETparams
+		%TRIAL_RESULT message values, optional but tags trials with these identifiers.
+		correctValue double							= 1
+		incorrectValue double						= -5
+		breakFixValue double						= -1
 	end
 
 	properties (Hidden = true)
-		%TRIAL_RESULT message values, optional but tags trials with these identifiers.
-		correctValue double							= 1
-		incorrectValue double						= 0
-		breakFixValue double						= -1
 		%occasionally we have some trials in the EDF not in the plx, this prunes them out
 		trialsToPrune double						= []
 		%> these are used for spikes spike saccade time correlations

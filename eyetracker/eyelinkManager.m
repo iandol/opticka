@@ -83,7 +83,7 @@ classdef eyelinkManager < eyetrackerCore
 	properties (SetAccess = protected, GetAccess = ?optickaCore)
 		% value for missing data
 		MISSING_DATA		= -32768
-		tempFile			= 'eyeData'
+		tempFile			= 'eData'
 		error				= []
 		%> previous message sent to eyelink
 		previousMessage		= ''
@@ -150,6 +150,9 @@ classdef eyelinkManager < eyetrackerCore
 				warning('Cannot initialise without a PTB screen')
 				return
 			end
+
+			uuid = num2str(dec2hex(floor((now - floor(now))*1e10)));
+			me.tempFile = ['eL' uuid(1:5)];
 			
 			if ~me.isDummy
 				try
@@ -200,6 +203,11 @@ classdef eyelinkManager < eyetrackerCore
 			
 			me.defaults.verbose = me.verbose;
 			me.defaults.debugPrint = me.verbose;
+
+			[~,aM] = initialiseGlobals(me);
+			if aM.isOpen
+				me.defaults.ppa_pahandle = aM.handle;
+			end
 			
 			updateDefaults(me);
 
@@ -249,6 +257,7 @@ classdef eyelinkManager < eyetrackerCore
 						% reads it to know which eye(s) were recorded
 						Eyelink('Message', 'EYE_USED %d %s', me.calibration.eyeUsed, ...
 							me.EYE_NAMES{me.calibration.eyeUsed + 1});
+						Eyelink('Message', 'FILENAME %s', me.tempFile);
 						me.isRecording = true;
 					end
 				end
@@ -595,11 +604,11 @@ classdef eyelinkManager < eyetrackerCore
 		%>
 		% ===================================================================
 			try
+				try trackerClearScreen(me); end
 				me.isConnected = false;
 				%me.isDummy = false;
 				me.eyeUsed = -1;
 				me.screen = [];
-				try trackerClearScreen(me); end
 				if me.isRecording == true
 					Eyelink('StopRecording');
 					Eyelink('CloseFile');
@@ -666,7 +675,7 @@ classdef eyelinkManager < eyetrackerCore
 			trackerDrawFixation(me);
 			if ~isempty(me.exclusionZone);trackerDrawExclusion(me);end
 			if ~isempty(stimPos);trackerDrawStimuli(me, stimPos);end
-			if ~isempty(comment);trackerDrawText(me, comment);end
+			if ~isempty(comment);trackerDrawText(me, comment,-10,10);end
 		end
 		
 		% ===================================================================
@@ -733,15 +742,16 @@ classdef eyelinkManager < eyetrackerCore
 		end
 		
 		% ===================================================================
-		function trackerDrawText(me,textIn)
+		function trackerDrawText(me,textIn, x, y)
 		%> @brief draw the fixation box on the tracker display
 		%>
 		% ===================================================================
 			if ~me.isConnected || me.isOff; return; end
 			if exist('textIn','var') && ~isempty(textIn)
-				xDraw = toPixels(me, 0, 'x');
-				yDraw = toPixels(me, 0, 'y');
-				Eyelink('Command', 'draw_text %i %i %d %s', xDraw, yDraw, 3, textIn);
+				if ~exist('x','var'); x = -10; end
+				if ~exist('y','var'); y = -10; end
+				xy = round(toPixels(me, [x y], 'xy'));
+				Eyelink('Command', 'draw_text %i %i %d %s', xy(1), xy(2), 3, textIn);
 			end
 		end
 		
