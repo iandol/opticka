@@ -646,8 +646,8 @@ classdef eyelinkAnalysis < analysisCore
 			if isempty(handle)
 				handle=figure('Name',name,'Color',[1 1 1],'NumberTitle','off',...
 					'Papertype','a4','PaperUnits','centimeters',...
-					'PaperOrientation','landscape','Renderer','painters');
-				figpos(1,[0.6 0.9],1,'%');
+					'PaperOrientation','landscape');
+				figpos(1,[0.6 0.85],1,'%');
 			end
 			figure(handle);
 			p = tiledlayout(3,2,'TileSpacing','compact','Padding','compact');
@@ -666,9 +666,14 @@ classdef eyelinkAnalysis < analysisCore
 			early = 0;
 			mS = [];
 
-			map = me.optimalColours(length(me.vars));
-			for i = 1:length(me.vars)
-				varidx(i) = str2num(me.vars(i).name);
+			if length(me.vars) > 1
+				map = me.optimalColours(length(me.vars));
+				for i = 1:length(me.vars)
+					varidx(i) = str2num(me.vars(i).name);
+				end
+			else
+				map = me.optimalColours(1);
+				varidx(1) = 1;
 			end
 
 			if isempty(select)

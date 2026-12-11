@@ -154,7 +154,7 @@ classdef behaviouralRecord < optickaCore
 			me.SansFont = SansFont;
 			
 			me.h.root = uifigure('Name',"Opticka: " + me.fullName,'NumberTitle','off',...
-				'Tag','opticka','Units','normalized','Position',[0.01 0.01 0.25 0.5]);
+				'Tag','opticka','Units','normalized','Position',[0.01 0.01 0.25 0.85]);
 			if ~isMATLABReleaseOlderThan("R2025a"); theme(me.h.root,'light'); end
 			me.h.grid = uigridlayout(me.h.root,[2 1]);
 			me.h.grid.RowHeight = {'4x' '1x'};

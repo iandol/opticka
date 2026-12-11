@@ -1328,7 +1328,7 @@ classdef runExperiment < optickaCore
 
 
 		% ===================================================================
-		function runTests(me, test)
+		function runTests(me, test, gui)
 		%> @fn runTests
 		%>
 		%> Tests the hardware interfaces 
@@ -1337,12 +1337,15 @@ classdef runExperiment < optickaCore
 		% ===================================================================
 
 			if ~exist('test','var'); return; end
+			if ~exist('gui','var'); gui = NaN; end
 			if strcmpi(test,'marker'); do = 1;
 			elseif strcmpi(test,'reward'); do = 2;
 			elseif strcmpi(test,'audio'); do = 3;
 			elseif strcmpi(test,'eyetracker'); do = 4;
 			else, do = 5;
 			end
+
+			commandwindow; drawnow();
 
 			s = screenManager('verbosityLevel',1,'verbose',false);
 			s.screen = min(Screen('Screens'));
@@ -1351,8 +1354,6 @@ classdef runExperiment < optickaCore
 			s.open;
 			s.drawText('≣≣≣≣⊱ Opticka Testing...');
 			s.flip;
-
-			commandwindow; drawnow();
 
 			fprintf('\n\n=========================\n≣≣≣≣⊱ OPTICKA TESTING:\n\n');
 
@@ -1422,10 +1423,13 @@ classdef runExperiment < optickaCore
 					song = [
 						% Bar 1: C major
 						262, 1; 330, 1; 392, 1; 523, 1; 659, 1; 784, 1; 1047, 1; 784, 1;
-						659, 1; 523, 1; 392, 1; 330, 1; 262, 1; 330, 1; 392, 1; 523, 1;];
+						659, 1; 523, 1; 392, 1; 330, 1; 262, 1; 330, 1; 392, 1; 523, 1;
+						% Bar 2: D minor
+						294, 1; 349, 1; 440, 1; 587, 1; 698, 1; 880, 1; 1175, 1; 880, 1;
+						698, 1; 587, 1; 440, 1; 349, 1; 294, 1; 349, 1; 440, 1; 587, 1;];
 					for i = 1:size(song, 1)
 						freq = song(i, 1);
-						dur  = song(i, 2) * 0.12;
+						dur  = song(i, 2) * 0.1;
 						aM.beep(freq,dur);
 						WaitSecs(dur);
 					end
@@ -1459,13 +1463,14 @@ classdef runExperiment < optickaCore
 
 			s.drawTextWrapped('Testing finished, please check the command window for details!', 40);
 			s.flip;
-			WaitSecs(1);
+			WaitSecs(1.5);
 			try 
 				s.close;
 				rM.close;
 				aM.close;
 			end
 			if exist('io','var'); io.close; end
+			if ishandle(gui); try figure(gui); end; end
 			
 		end
 		% ===================================================================
