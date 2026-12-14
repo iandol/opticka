@@ -308,10 +308,18 @@ classdef eyetrackerCore < optickaCore
 			sample.gx		= x;
 			sample.gy		= y;
 			sample.pa		= me.pupil;
+			%the dummy/mouse path has no unsmoothed signal, so xAllRaw must mirror
+			%xAll sample-for-sample without copying the whole history every frame.
 			me.xAll			= [me.xAll me.x];
 			me.yAll			= [me.yAll me.y];
 			me.pupilAll		= [me.pupilAll me.pupil];
-			me.xAllRaw = me.xAll; me.yAllRaw = me.yAll;
+			if isempty(me.xAllRaw)
+				me.xAllRaw = me.xAll;
+				me.yAllRaw = me.yAll;
+			else
+				me.xAllRaw(end+1) = me.x;
+				me.yAllRaw(end+1) = me.y;
+			end
 			if me.debug;fprintf('< MOUSE X: %.2f | Y: %.2f | BLINK: %i>\n',me.x,me.y, me.isBlink);end
 		end
 
@@ -1153,8 +1161,8 @@ classdef eyetrackerCore < optickaCore
 			end
 			if me.isOff || ~me.isConnected || ~me.operatorScreen.isOpen; return; end
 			if strlength(string(textIn)) == 0; return; end
-			if isempty(x) || any(isnan(x)); x = (-me.xCenter / me.ppd_) + 0.25; end
-			if isempty(y) || any(isnan(y)); y = (-me.yCenter / me.ppd_) + 0.25; end
+			if isempty(x) || any(isnan(x)); x = (-me.operatorScreen.xCenter / me.ppd_) + 0.25; end
+			if isempty(y) || any(isnan(y)); y = (-me.operatorScreen.yCenter / me.ppd_) + 0.25; end
 			drawText(me.operatorScreen, textIn, x, y);
 		end
 

@@ -132,15 +132,15 @@ classdef gratingStimulus < baseStimulus
 		end
 
 		% ===================================================================
-		%> @brief Setup this object in preperation for use
+		%> @brief Setup this object in preparation for use
 		%> When displaying a stimulus object, the main properties that are to be
 		%> modified are copied into cache copies of the property, both to convert from
 		%> visual description (c/d, Hz, degrees) to
-		%> computer metrics, and to be animated and modified as independant
-		%> variables. So xPosition is copied to xPositionOut and converyed from
+		%> computer metrics, and to be animated and modified as independent
+		%> variables. So xPosition is copied to xPositionOut and converted from
 		%> degrees to pixels. The animation and drawing functions use these modified
 		%> properties, and when they are updated, for example to change to a new
-		%> xPosition, internal methods ensure reconversion and update any dependent
+		%> xPosition, internal methods ensure re-conversion and update any dependent
 		%> properties. This method initialises the object for display.
 		%>
 		%> @param sM screenManager object for reference

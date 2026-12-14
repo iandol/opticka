@@ -544,9 +544,14 @@ classdef pupilCoreManager < eyetrackerCore & eyetrackerSmooth
 				me.x			= me.toDegrees(sample.gx,'x');
 				me.y			= me.toDegrees(sample.gy,'y');
 				me.xAll			= [me.xAll me.x];
-				me.xAllRaw		= me.xAll;
 				me.yAll			= [me.yAll me.y];
-				me.yAllRaw		= me.yAll;
+				if isempty(me.xAllRaw)
+					me.xAllRaw = me.xAll;
+					me.yAllRaw = me.yAll;
+				else
+					me.xAllRaw(end+1) = me.x;
+					me.yAllRaw(end+1) = me.y;
+				end
 				me.pupilAll		= [me.pupilAll me.pupil];
 				%if me.verbose;fprintf('>>X: %.2f | Y: %.2f | P: %.2f\n',me.x,me.y,me.pupil);end
 			elseif me.isConnected && me.isRecording

@@ -1151,9 +1151,9 @@ classdef baseStimulus < optickaCore & dynamicprops
 		function [dX, dY] = updatePosition(delta, angle)
 		% updatePosition(delta, angle)
 			dX = delta .* cos(baseStimulus.d2r(angle));
-			if length(dX)== 1 && abs(dX) < 1e-3; dX = 0; end
+			if isscalar(dX) && abs(dX) < 1e-3; dX = 0; end
 			dY = delta .* sin(baseStimulus.d2r(angle));
-			if length(dY)==1 && abs(dY) < 1e-3; dY = 0; end
+			if isscalar(dY) && abs(dY) < 1e-3; dY = 0; end
 		end
 
 	end%---END STATIC METHODS---%

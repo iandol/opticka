@@ -116,6 +116,10 @@ classdef stateMachine < optickaCore
 		finalTick double
 		%> current state
 		currentState
+		%> function-handle cells for the current state, cached on state entry so the
+		%> per-frame update() does not re-read two struct fields of currentState
+		transitionFcn_ cell	= {}
+		withinFcn_     cell	= {}
 		%> current state uuid
 		currentUUID char
 		%> current state index
@@ -337,9 +341,12 @@ classdef stateMachine < optickaCore
 				%that the eye is fixated for the fixation time, returning
 				%an empty string until that is met, then return the name of
 				%a state to transition to.
-				tcn = me.currentState.transitionFcn; %local cache
+				tcn = me.transitionFcn_; %cached at state entry
 				if ~isempty(tcn)
-					tname = strtok(tcn{1}());
+					tname = tcn{1}();
+					if ~isempty(tname) && any(tname == ' ')
+						tname = strtok(tname); %only pay for parsing when whitespace exists
+					end
 					if ~isempty(tname)
 						if isStateName(me,tname) % a valid name was returned, time to transition
 							me.transitionToStateWithName(tname);
@@ -351,8 +358,9 @@ classdef stateMachine < optickaCore
 					end
 				end
 				%run our within state functions
-				for jj = 1:length(me.currentState.withinFcn)
-					feval(me.currentState.withinFcn{jj});
+				wcn = me.withinFcn_;
+				for jj = 1:numel(wcn)
+					wcn{jj}();
 				end
 			end
 		end
@@ -514,6 +522,7 @@ classdef stateMachine < optickaCore
 			me.currentIndex = [];
 			me.currentTick = [];
 			me.currentState = [];
+			me.transitionFcn_ = {}; me.withinFcn_ = {};
 			me.startTime = [];
 			me.finalTime = [];
 			me.finalTick = [];
@@ -812,6 +821,8 @@ classdef stateMachine < optickaCore
 			me.currentIndex = thisIndex;
 			me.currentEntryTime = me.clockFcn();
 			me.currentState = me.stateList(me.currentIndex);
+			me.transitionFcn_ = me.currentState.transitionFcn;
+			me.withinFcn_     = me.currentState.withinFcn;
 			me.currentTick = 0;
 			me.currentUUID = dec2hex(me.thisN);
 			if length(me.currentState.time) == 2

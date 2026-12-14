@@ -12,3 +12,4 @@ Junk
 .vscode
 doxygen.log
 build/
+bench/
