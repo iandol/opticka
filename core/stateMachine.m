@@ -1,11 +1,15 @@
 % ========================================================================
 %> @class stateMachine
-%> @brief run a task via a series of states.
+%>
+%> @brief run a [behavioural] task via a series of linked states. See
+%> stateMachineTree for a > hierarchical version of stateMachine (a
+%> hierarchical state machine has a > bit more overhead than this
+%> single-level machine.
 %>
 %> stateMachine allows a set of 'states' to be run, with functions executed
 %> on entering state, within the state, and on exiting the state. States can
 %> be linked, so a 'middle' state can be run after a 'start' state. States
-%> can run in a loop (`run()` method) and use either real time as assesed
+%> can run in a loop (`run()` method) and use either real time as assessed
 %> using the clockFcn fHandle property or via tick time, where each update()
 %> to the stateMachine is a 'tick'. Tick time is useful when controlled via
 %> an external manager like the Psychophysics toolbox which uses display
@@ -47,40 +51,44 @@
 %> >> demo(sm);
 %> ~~~~~~~~~~~~~~~~~~~~~~
 %>
-%> To see how to run the stateMacine from a PTB loop, see
+%> To see how to run the stateMachine from a PTB loop, see
 %> `runExperiment.runTask()`; and check DefaultStateInfo.m and METHODS.md
 %>
-%> Copyright ©2014-2022 Ian Max Andolina — released: LGPL3, see LICENCE.md
+%> Copyright ©2014-2026 Ian Max Andolina — released: LGPL3, see LICENCE.md
 % ========================================================================
 classdef stateMachine < optickaCore
 	
 	properties
 		%> our state list, stored as a structure
 		stateList struct		= struct([])
-		%> use real time (true, using clockFcn) or ticks (false) to mark state time. Real time is more
-		%> accurate / robust against unexpected delays. Ticks uses timeDelta per tick and a
-		%> tick timer (each update loop is 1 tick) for time measurement. This is simpler, can be
-		%> controlled by an external driver that deals with timing, and without supervision
-		%> but delays in the external update may cause drift.
+		%> use real time (true, using clockFcn) or ticks (false) to mark
+		%> state time. Real time is more accurate / robust against
+		%> unexpected delays. Ticks uses timeDelta per tick and a tick
+		%> timer (each update loop is 1 tick) for time measurement. This is
+		%> simpler, can be controlled by an external driver that deals with
+		%> timing, and without supervision but delays in the external
+		%> update may cause drift.
 		realTime logical		= true
-		%> timedelta for time > ticks calculation, assume 0.1ms (1e-4) by default
+		%> timeDelta for time > ticks calculation, assume 0.1ms (1e-4) by default
 		%> can set to IFI of display. This sets the "resolution" when
 		%> realTime == false
 		timeDelta double		= 1e-4
 		%> clock function to use (GetSecs from PTB is optimal…)
 		clockFcn function_handle = @GetSecs
-		%> N x 2 cell array of strings to compare, list to skip the current -> next state's exit functions; for example
-		%> skipExitStates = {'fixate',{'incorrect','breakfix'}}; means that if the currentstate is
-		%> 'fixate' and the next state is either incorrect OR breakfix, then skip the FIXATE exit
-		%> state. Add multiple rows for skipping multiple state's exit states.
+		%> N x 2 cell array of strings to compare, list to skip the current
+		%> -> next state's exit functions; for example skipExitStates =
+		%> {'fixate',{'incorrect','breakfix'}}; means that if the
+		%> currentstate is 'fixate' and the next state is either incorrect
+		%> OR breakfix, then skip the FIXATE exit state. Add multiple rows
+		%> for skipping multiple state's exit states.
 		skipExitStates cell		= {}
-		%> for a state transition you can override the next state,
-		%> but this is reset on the transition, so you need logic at runtime
-		%> to set this value each time. This can be used in an experiment
-		%> where you set this when you are in state A, and based on a
-		%> probability you can transition to state B or state C for
-		%> example. See taskSequence.trialVar and runExperiment.updateNextState
-		%> for the tools to use this.
+		%> for a state transition you can override the next state, but this
+		%> is reset on the transition, so you need logic at runtime to set
+		%> this value each time. This can be used in an experiment where you
+		%> set this when you are in state A, and based on a probability you
+		%> can transition to state B or state C for example. See
+		%> taskSequence.trialVar and runExperiment.updateNextState for the
+		%> tools to use this.
 		tempNextState char		= ''
 		%> verbose logging to command window?
 		verbose					= false
@@ -88,8 +96,8 @@ classdef stateMachine < optickaCore
 		waitFcn function_handle	= @WaitSecs
 		%> do we run timers for function evaluations?
 		fnTimers logical		= false
-		%> [optional] use a timeLogger class object to log transition times. This class will
-		%> usually be passed from runExperiment
+		%> [optional] use a timeLogger class object to log transition times.
+		%> This class will usually be passed from runExperiment
 		externalLog				= []
 	end
 
@@ -116,10 +124,6 @@ classdef stateMachine < optickaCore
 		finalTick double
 		%> current state
 		currentState
-		%> function-handle cells for the current state, cached on state entry so the
-		%> per-frame update() does not re-read two struct fields of currentState
-		transitionFcn_ cell	= {}
-		withinFcn_     cell	= {}
 		%> current state uuid
 		currentUUID char
 		%> current state index
@@ -151,6 +155,14 @@ classdef stateMachine < optickaCore
 		thisN
 		%> should we run the finish function
 		isFinishing logical		= false
+		%> cached withinFcn cells for the active state stack (root -> leaf).
+		%> The flat machine is a one-element stack. Populated on state entry by
+		%> cacheStackFcns() so update() never copies a state struct per tick.
+		stackWithinFcns cell	= {}
+		%> cached transitionFcn cells for the active state stack (root -> leaf)
+		stackTransFcns cell		= {}
+		%> number of states on the active stack (0 when not running)
+		stackLen double			= 0
 		%> field names of allStates struct array, defining state behaviors
 		stateFields string		= ["name", "next", "time", "entryFcn", "withinFcn", ...
 								"transitionFcn", "exitFcn", "skipExitFcn", "HED"]
@@ -324,27 +336,31 @@ classdef stateMachine < optickaCore
 				trigger = me.currentTick >= me.nextTickOut;
 			end
 
-			if trigger %we have exceeded the time (real|ticks): transition or exit
+			if trigger % we have exceeded the time (real|ticks): transition or exit
 				if ~isempty(me.tempNextState) && isStateName(me, me.tempNextState)
 					me.transitionToStateWithName(me.tempNextState);
 				elseif ~isempty(me.stateList(me.currentIndex).next) 
 					me.transitionToStateWithName(me.stateList(me.currentIndex).next);
-				else %if no next state, exit the statemachine
+				else % if no next state, exit the state-machine
 					me.exitCurrentState;
 					me.isRunning = false;
 					me.isFinishing = true;
 					finish(me);
 				end
 			else
-				%transition function works by returning the name of a
-				%next state when its criteria are met, so for example check
-				%that the eye is fixated for the fixation time, returning
-				%an empty string until that is met, then return the name of
-				%a state to transition to.
-				tcn = me.transitionFcn_; %cached at state entry
+				% function cells cached at state entry (see cacheStackFcns);
+				% a flat machine is a one-element stack, so the current state
+				% is element 1
+				if me.stackLen == 0; return; end
+				% transition function works by returning the name of a
+				% next state when its criteria are met, so for example check
+				% that the eye is fixated for the fixation time, returning
+				% an empty string until that is met, then return the name of
+				% a state to transition to.
+				tcn = me.stackTransFcns{1};
 				if ~isempty(tcn)
 					tname = tcn{1}();
-					if ~isempty(tname) && any(tname == ' ')
+					if ~isempty(tname) && any(isspace(tname))
 						tname = strtok(tname); %only pay for parsing when whitespace exists
 					end
 					if ~isempty(tname)
@@ -358,7 +374,7 @@ classdef stateMachine < optickaCore
 					end
 				end
 				%run our within state functions
-				wcn = me.withinFcn_;
+				wcn = me.stackWithinFcns{1};
 				for jj = 1:numel(wcn)
 					wcn{jj}();
 				end
@@ -435,7 +451,7 @@ classdef stateMachine < optickaCore
 		end
 		
 		% ===================================================================
-		%> @brief run automomously run the state machine
+		%> @brief run autonomously run the state machine
 		%>
 		%>
 		% ===================================================================
@@ -482,14 +498,13 @@ classdef stateMachine < optickaCore
 		end
 		
 		% ===================================================================
-		%> @brief printcurrentTick prints current (and total) ticks to command window
+		%> @brief printCurrentTick prints current (and total) ticks to command window
 		%>
 		%>
 		% ===================================================================
 		function printCurrentTick(me)
 			fprintf('%i:%i', me.currentTick, me.totalTicks)
 		end
-		q
 		% ===================================================================
 		%> @brief UUID function to return current UUID via a method
 		%>
@@ -522,7 +537,7 @@ classdef stateMachine < optickaCore
 			me.currentIndex = [];
 			me.currentTick = [];
 			me.currentState = [];
-			me.transitionFcn_ = {}; me.withinFcn_ = {};
+			me.clearStackFcns();
 			me.startTime = [];
 			me.finalTime = [];
 			me.finalTick = [];
@@ -821,8 +836,7 @@ classdef stateMachine < optickaCore
 			me.currentIndex = thisIndex;
 			me.currentEntryTime = me.clockFcn();
 			me.currentState = me.stateList(me.currentIndex);
-			me.transitionFcn_ = me.currentState.transitionFcn;
-			me.withinFcn_     = me.currentState.withinFcn;
+			me.cacheStackFcns(thisIndex); %a flat machine is a one-element stack
 			me.currentTick = 0;
 			me.currentUUID = dec2hex(me.thisN);
 			if length(me.currentState.time) == 2
@@ -832,6 +846,38 @@ classdef stateMachine < optickaCore
 			me.nextTickOut = floor(me.currentState.time / me.timeDelta);
 		end
 		
+		% ===================================================================
+		%> @brief cache the withinFcn/transitionFcn cells for a stack of states
+		%> @details
+		%> Called on state entry so update() never copies a stateList struct
+		%> per stack level per tick. A flat stateMachine passes a single index
+		%> (its one-element stack); the HSM subclasses pass their full stack.
+		%> @param stackIdx vector of stateList indices, root -> leaf
+		%> @return
+		% ===================================================================
+		function cacheStackFcns(me, stackIdx)
+			n = numel(stackIdx);
+			wcn = cell(1, n);
+			tcn = cell(1, n);
+			for k = 1:n
+				st = me.stateList(stackIdx(k));
+				wcn{k} = st.withinFcn;
+				tcn{k} = st.transitionFcn;
+			end
+			me.stackWithinFcns = wcn;
+			me.stackTransFcns = tcn;
+			me.stackLen = n;
+		end
+
+		% ===================================================================
+		%> @brief forget the cached stack function cells (on exit / reset)
+		% ===================================================================
+		function clearStackFcns(me)
+			me.stackWithinFcns = {};
+			me.stackTransFcns = {};
+			me.stackLen = 0;
+		end
+
 		% ===================================================================
 		%> @brief run a state's entryFcn then withinFcn cell arrays
 		%> @param state struct with entryFcn and withinFcn fields

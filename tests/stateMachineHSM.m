@@ -239,14 +239,20 @@ classdef stateMachineHSM < stateMachine
 					finish(me);
 				end
 			else
+				% cached at state entry: the previous code copied a full
+				% stateList struct per stack level, twice per tick, which
+				% dominated HSM dispatch cost
 				stack = me.currentStack;
+				stackT = me.stackTransFcns;
 				transitioned = false;
 				% evaluate transitionFcn leaf -> root
 				for k = length(stack):-1:1
-					st = me.stateList(stack(k));
-					tcn = st.transitionFcn;
+					tcn = stackT{k};
 					if ~isempty(tcn)
-						tname = strtok(tcn{1}());
+						tname = tcn{1}();
+						if ~isempty(tname) && any(isspace(tname))
+							tname = strtok(tname); %only pay for parsing when whitespace exists
+						end
 						if ~isempty(tname)
 							isLocal = startsWith(tname, 'local:');
 							if isLocal; tname = strtrim(tname(7:end)); end
@@ -267,9 +273,9 @@ classdef stateMachineHSM < stateMachine
 				if ~transitioned
 					% run withinFcn root -> leaf
 					for k = 1:length(stack)
-						st = me.stateList(stack(k));
-						for jj = 1:length(st.withinFcn)
-							feval(st.withinFcn{jj});
+						wcn = me.stackWithinFcns{k};
+						for jj = 1:numel(wcn)
+							wcn{jj}();
 						end
 					end
 				end
@@ -419,6 +425,7 @@ classdef stateMachineHSM < stateMachine
 			srcStack = me.currentStack;
 			me.exitChainToLCA(srcStack, 0, '');
 			me.currentStack = [];
+			me.clearStackFcns();
 		end
 
 		% ===================================================================
@@ -543,6 +550,8 @@ classdef stateMachineHSM < stateMachine
 			me.currentStack = dstStack;
 			me.stackLogN = stackLogN;
 			me.stackEntryTicks = stackEntryTicks;
+			% cache function handles for the update() hot path
+			me.cacheStackFcns(dstStack);
 		end
 
 	end

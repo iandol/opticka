@@ -58,14 +58,6 @@ classdef stateMachineTree < stateMachine
 		%> me.totalTicks at entry time for each position on the current
 		%> stack. Used to compute per-state tick count at exit.
 		stackEntryTicks double = []
-		%> cached withinFcn cell arrays for the active stack (root -> leaf).
-		%> Populated in enterChainFromLCA, used in update() to avoid
-		%> per-tick handle property access.
-		stackWithinFcns cell = {}
-		%> cached transitionFcn cell arrays for the active stack (root -> leaf)
-		stackTransFcns cell = {}
-		%> cached active stack length (avoids length() calls per tick)
-		stackLen double = 0
 	end
 
 	methods %------------------PUBLIC METHODS
@@ -195,9 +187,6 @@ classdef stateMachineTree < stateMachine
 			me.currentStackNodes = {};
 			me.stackLogN = [];
 			me.stackEntryTicks = [];
-			me.stackWithinFcns = {};
-			me.stackTransFcns = {};
-			me.stackLen = 0;
 		end
 
 		% ===================================================================
@@ -259,9 +248,10 @@ classdef stateMachineTree < stateMachine
 		% ===================================================================
 		%> @brief update the state machine, HSM-aware within/transition
 		%> (node-based). Must be public to match the superclass.
-		%> Uses cached function handles (stackWithinFcns/stackTransFcns)
-		%> to avoid per-tick handle property access. Includes a fast-path
-		%> for flat mode (stackLen == 1) that mirrors the base class.
+		%> Uses the stack function-cell cache inherited from stateMachine
+		%> (stackWithinFcns/stackTransFcns/stackLen, filled per state from
+		%> stateNode on entry). Includes a fast-path for flat mode
+		%> (stackLen == 1) that mirrors the base class.
 		% ===================================================================
 		function update(me)
 			if ~me.isRunning; return; end
@@ -290,7 +280,10 @@ classdef stateMachineTree < stateMachine
 				if n == 1
 					tcn = me.stackTransFcns{1};
 					if ~isempty(tcn)
-						tname = strtok(tcn{1}());
+						tname = tcn{1}();
+						if ~isempty(tname) && any(isspace(tname))
+							tname = strtok(tname); %only pay for parsing when whitespace exists
+						end
 						if ~isempty(tname)
 							isLocal = startsWith(tname, 'local:');
 							if isLocal; tname = strtrim(tname(7:end)); end
@@ -310,7 +303,7 @@ classdef stateMachineTree < stateMachine
 					wcn = me.stackWithinFcns{1};
 					if ~isempty(wcn)
 						for jj = 1:length(wcn)
-							feval(wcn{jj});
+							wcn{jj}();
 						end
 					end
 					return
@@ -320,7 +313,10 @@ classdef stateMachineTree < stateMachine
 				for k = n:-1:1
 					tcn = me.stackTransFcns{k};
 					if ~isempty(tcn)
-						tname = strtok(tcn{1}());
+						tname = tcn{1}();
+						if ~isempty(tname) && any(isspace(tname))
+							tname = strtok(tname); %only pay for parsing when whitespace exists
+						end
 						if ~isempty(tname)
 							isLocal = startsWith(tname, 'local:');
 							if isLocal; tname = strtrim(tname(7:end)); end
@@ -343,7 +339,7 @@ classdef stateMachineTree < stateMachine
 						wcn = me.stackWithinFcns{k};
 						if isempty(wcn); continue; end
 						for jj = 1:length(wcn)
-							feval(wcn{jj});
+							wcn{jj}();
 						end
 					end
 				end
@@ -414,9 +410,7 @@ classdef stateMachineTree < stateMachine
 			srcStack = me.currentStackNodes{end}.ancestors;
 			me.exitChainToLCA(srcStack, [], '');
 			me.currentStackNodes = {};
-			me.stackLen = 0;
-			me.stackWithinFcns = {};
-			me.stackTransFcns = {};
+			me.clearStackFcns();
 		end
 
 		% ===================================================================
@@ -551,14 +545,11 @@ classdef stateMachineTree < stateMachine
 			me.stackEntryTicks = stackEntryTicks;
 			% cache function handles for the update() hot path
 			nStack = length(dstStack);
-			me.stackLen = nStack;
-			me.stackWithinFcns = cell(1, nStack);
-			me.stackTransFcns = cell(1, nStack);
+			idx = zeros(1, nStack);
 			for k = 1:nStack
-				nd = dstStack{k};
-				me.stackWithinFcns{k} = nd.withinFcn;
-				me.stackTransFcns{k} = nd.transitionFcn;
+				idx(k) = dstStack{k}.index;
 			end
+			me.cacheStackFcns(idx);
 		end
 
 		% ===================================================================
