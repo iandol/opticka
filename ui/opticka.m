@@ -71,7 +71,10 @@ classdef opticka < optickaCore
 			me.parseArgs(args, me.allowedProperties);
 			
 			if me.cloning == false
-				if ~exist('OKStartTask_image.png','file'); addOptickaToPath; end
+				if isempty(which('opticka_ui')) || isempty(which('screenManager')) || ...
+					isempty(which('metaStimulus')) || isempty(which('taskSequence'))
+					addOptickaToPath;
+				end
 				if me.initUI; me.initialiseUI; end
 			end
 		end
@@ -274,7 +277,9 @@ classdef opticka < optickaCore
 
 				fprintf('≣≣≣≣⊱  Opticka UI took %.2fsecs to initialise\n',toc(tt));
 
-				try if ~isempty(me.ss); pause(0.1); delete(me.ss); me.ss = []; end; end
+				% NB hide the visible Java frame before delete to avoid a
+				% multi-second AWT dispose stall after uifigure creation
+				try if ~isempty(me.ss); me.ss.Visible = 'off'; delete(me.ss); me.ss = []; end; end
 			catch ME
 				try if ~isempty(me.ss); delete(me.ss); me.ss = []; end; end
 				warning('Problem initialising Opticka UI, please check errors on the commandline!');

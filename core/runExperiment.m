@@ -1519,13 +1519,10 @@ classdef runExperiment < optickaCore
 			end
 				
 			try me.computer=Screen('computer'); end
-			try 
-				if isMATLABReleaseOlderThan('R2022a')
-					me.computer.gpu = opengl('data'); %#ok<OPGLD>
-				else
-					me.computer.gpu = rendererinfo; 
-				end
-			end
+			%> rendererinfo() is informational only and costs ~8 s on a cold
+			%> session (it initialises a hidden web canvas), so do not call it
+			%> during startup; the field is retained empty for compatibility.
+			try me.computer.gpu = []; end
 			try me.ptb=Screen('version'); end
 		
 			if ~isempty(me.screen); me.screenVals = me.screen.screenVals; end

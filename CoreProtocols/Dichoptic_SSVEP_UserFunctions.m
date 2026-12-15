@@ -42,18 +42,18 @@ classdef Dichoptic_SSVEP_UserFunctions < userFunctions
 
 		% ===================================================================
 		function myFixCross(me)
-			me.sM.switchChannel(0);
+			me.s.switchChannel(0);
 			me.stims.draw(3);
-			me.sM.switchChannel(1);
+			me.s.switchChannel(1);
 			me.stims.draw(3);
 		end
 
 		% ===================================================================
 		function myDraw(me)
-			me.sM.switchChannel(0);
+			me.s.switchChannel(0);
 			me.stims.draw(1);
 			me.stims.draw(3);
-			me.sM.switchChannel(1);
+			me.s.switchChannel(1);
 			me.stims.draw(2);
 			me.stims.draw(3);
 		end
