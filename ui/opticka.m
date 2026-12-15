@@ -366,6 +366,8 @@ classdef opticka < optickaCore
 			me.r.screen.dstMode = me.gv(me.ui.OKGLDst);
 			
 			me.r.screen.bitDepth = me.gv(me.ui.OKbitDepth);
+
+			me.r.screen.stereoMode = me.gp(me.ui.OKStereoMode)-1;
 			
 			me.r.screen.blend = me.gv(me.ui.OKOpenGLBlending);
 

@@ -204,7 +204,7 @@ classdef eyelinkManager < eyetrackerCore
 			me.defaults.verbose = me.verbose;
 			me.defaults.debugPrint = me.verbose;
 
-			[~,aM] = initialiseGlobals(me);
+			[~,aM] = me.initialiseGlobals();
 			if aM.isOpen
 				me.defaults.ppa_pahandle = aM.handle;
 			end
