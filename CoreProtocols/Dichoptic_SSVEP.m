@@ -1,4 +1,4 @@
-% VEPTest protocol. DOESN'T use the eyetracker, runs a polar grating with
+% SSVEP protocol. DOESN'T use the eyetracker, runs a grating with
 % different direction and contrast, present a fixation cross to guide the
 % subject's eye's to be stable.
 
@@ -137,11 +137,12 @@ pauseExitFcn = {
 prefixEntryFcn = { 
 	@()needFlip(me, true, 1); % enable the screen and trackerscreen flip
 	@()needEyeSample(me, true); % make sure we start measuring eye position
-	@()hide(stims); % hide all stimuli
+	@()show(stims); % show all stimuli (we use custom draw for stereo mode)
 };
 
 %--------------------prefixate within
 prefixFcn = {
+	@()switchChannel(s,1); % draw into right channel
 	@()drawPhotoDiodeSquare(s,[0 0 0]);
 };
 
@@ -155,18 +156,18 @@ prefixExitFcn = {
 %==============================================================
 %--------------------fixate entry
 fixEntryFcn = { 
-	@()show(stims{tS.nStims}); % show last stim which is usually fixation cross
+	
 };
 
 %--------------------fix within
 fixFcn = {
-	@()draw(stims); %draw stimuli
+	@()myFixCross(uF); %draw stimuli
 	@()drawPhotoDiodeSquare(s,[0 0 0]);
 };
 
 %--------------------exit fixation phase
 fixExitFcn = { 
-	@()show(stims); % show all stims
+	@()logRun(me,'DRAWSTIM');
 }; 
 
 %=======================================================STIMULUS
@@ -179,7 +180,7 @@ stimEntryFcn = {
 
 %--------------------what to run when we are showing stimuli
 stimFcn =  {
-	@()myDraw(uF,stims);
+	@()myDraw(uF);
 	@()drawPhotoDiodeSquare(s,[1 1 1]);
 	@()animate(stims); % animate stimuli for subsequent draw
 };
@@ -197,11 +198,12 @@ stimExitFcn = {
 %========================================================CORRECT
 %--------------------if the subject is correct (small reward)
 correctEntryFcn = {
-	@()hide(stims); % hide all stims
+	
 };
 
 %--------------------correct stimulus
 correctFcn = {
+	@()switchChannel(s,1); % draw into right channel
 	@()drawPhotoDiodeSquare(s,[0 0 0]);
 };
 
@@ -220,15 +222,16 @@ correctExitFcn = {
 %========================================================INCORRECT/BREAKFIX
 %--------------------incorrect entry
 incEntryFcn = {
-	@()hide(stims);
+	
 };
 %--------------------break entry
 breakEntryFcn = {
-	@()hide(stims);
+	
 };
 
 %--------------------our incorrect/breakfix stimulus
 incFcn = {
+	@()switchChannel(s,1); % draw into right channel
 	@()drawPhotoDiodeSquare(s,[0 0 0]);
 };
 
