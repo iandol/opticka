@@ -202,12 +202,12 @@ classdef runExperiment < optickaCore
 		doTrackerFlip double		= 0;
 		%> is it MOC run (false) or stateMachine runTask (true)?
 		isRunTask logical			= true
-		%> are we using taskSequeence or not?
+		%> are we using taskSequence or not?
 		isTask logical				= true
 		%> should we stop the task?
 		stopTask logical			= false
-		%> prestimuli
-		stimShown				= false
+		%> pre-stimuli
+		stimShown					= false
 		%> properties allowed to be modified during construction
 		allowedProperties = {'reward','strobe','eyetracker','control',...
 			'logFrames','logStateTimers','sessionData',...

@@ -206,7 +206,7 @@ classdef eyelinkManager < eyetrackerCore
 
 			[~,aM] = me.initialiseGlobals();
 			if aM.isOpen
-				me.defaults.ppa_pahandle = aM.handle;
+				me.defaults.ppa_pahandle = aM.aHandle;
 			end
 			
 			updateDefaults(me);
