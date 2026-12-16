@@ -47,8 +47,8 @@ classdef TaskSequenceTest < matlab.unittest.TestCase
 			verifyEqual(testCase, ts.randomGenerator, 'mt19937ar', ...
 				'default RNG should be mt19937ar');
 			verifyEqual(testCase, ts.nVars, 0, 'no variables defined yet');
-			verifyEqual(testCase, ts.minTrials, 0, 'no trials without vars');
-			verifyEqual(testCase, ts.nRuns, 0, 'nRuns = minTrials * nBlocks = 0');
+			verifyEqual(testCase, ts.minTrials, 1, 'one condition per block without vars');
+			verifyEqual(testCase, ts.nRuns, 2, 'nRuns = minTrials * nBlocks = nBlocks');
 			verifyFalse(testCase, ts.taskInitialised, 'should not be initialised');
 			verifyFalse(testCase, ts.taskFinished, 'should not be finished');
 			verifyNotEmpty(testCase, ts.uuid, 'uuid should be set by optickaCore');
@@ -202,6 +202,25 @@ classdef TaskSequenceTest < matlab.unittest.TestCase
 			verifyTrue(testCase, ts.taskFinished, 'should be finished after all runs');
 			verifyEqual(testCase, length(ts.response), nRuns, 'response array length');
 			verifyEqual(testCase, ts.response, ones(1, nRuns), 'all responses should be 1');
+		end
+
+		% ===================================================================
+		%> @brief Test no-variable task counts blocks as trials, so nBlocks
+		%> from the UI controls total trials (e.g. FixationTraining).
+		% ===================================================================
+		function testUpdateTaskNoVars(testCase)
+			ts = taskSequence('nBlocks', 5, 'verbose', false);
+			ts.initialise;
+			verifyEqual(testCase, ts.nVars, 0, 'no variables');
+			verifyEqual(testCase, ts.minTrials, 1, 'one condition per block');
+			verifyEqual(testCase, ts.nRuns, 5, 'nRuns equals nBlocks');
+			for i = 1:ts.nRuns
+				verifyFalse(testCase, ts.taskFinished, ...
+					sprintf('should not be finished before run %d', i));
+				ts.updateTask(1, i * 1000, 'correct');
+			end
+			verifyTrue(testCase, ts.taskFinished, 'finished after nBlocks trials');
+			verifyEqual(testCase, numel(ts.response), 5, '5 responses logged');
 		end
 
 		% ===================================================================

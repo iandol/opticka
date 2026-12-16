@@ -709,7 +709,15 @@ classdef taskSequence < optickaCore & dynamicprops
 		%> on the values in nVar.
 		%>
 		% ===================================================================
-			if me.nVars == 0; minTrials = 0; return; end
+			if me.nVars == 0
+				%> No variables means one condition per block, so each block is
+				%> one trial and nRuns = nBlocks. This lets the UI OKnBlocks value
+				%> control trial count for protocols without variables
+				%> (tS.useTask=false), and avoids division-by-zero in MOC timing.
+				minTrials = 1;
+				me.minTrials_ = minTrials;
+				return
+			end
 			me.nLevels = zeros(me.nVars, 1);
 			for f = 1:me.nVars_
 				me.nLevels(f) = length(me.nVar(f).values);
