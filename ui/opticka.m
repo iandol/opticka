@@ -628,12 +628,13 @@ classdef opticka < optickaCore
 		end
 		
 		% ===================================================================
-		function clearVariableList(me)
+		function clearVariableList(me, resetTask)
 		%> @fn getScreenVals
 		%> Gets the settings from th UI and updates our runExperiment object
-		%> @param 
+		%> @param resetTask replace current task with an empty task [true]
 		% ===================================================================
-			if ~isempty(me.r)
+			if ~exist('resetTask','var') || isempty(resetTask); resetTask = true; end
+			if resetTask && ~isempty(me.r)
 				if ~isempty(me.r.task) && me.r.task.nVars > 0
 					me.r.task = taskSequence();
 				end
@@ -1151,7 +1152,6 @@ classdef opticka < optickaCore
 			end
 			me.ui.OKOptickaVersion.Text = 'Loading Protocol, please wait...';
 			me.ui.OKRoot.Pointer='watch';
-			drawnow;
 			cd(p);
 			load(fileName, 'tmp');
 			
@@ -1163,7 +1163,7 @@ classdef opticka < optickaCore
 			me.ui.OKAlyxTaskProtocol.Value = fileName;
 
 			clearStimulusList(me);
-			clearVariableList(me);
+			clearVariableList(me, false);
 			
 			salutation(me,sprintf('Routing Protocol FROM %s TO %s',tmp.fullName,me.fullName),[],true);
 			

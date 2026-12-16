@@ -602,8 +602,7 @@ classdef baseStimulus < optickaCore & dynamicprops
 
 			mc = metaclass(me);
 			pl = string({mc.PropertyList.Name});
-			d1 = {mc.PropertyList.Description};
-			d2 = {mc.PropertyList.DetailedDescription};
+			[d1, d2] = baseStimulus.getPropertyDocumentation(mc);
 			for i = 1:length(d1)
 				a = regexprep(d1{i},'^\s*>\s*','');
 				a = regexprep(a,'''','`');
@@ -1157,6 +1156,108 @@ classdef baseStimulus < optickaCore & dynamicprops
 		end
 
 	end%---END STATIC METHODS---%
+
+	%=======================================================================
+	methods ( Static, Access = private ) %----PRIVATE STATIC HELPERS----%
+	%=======================================================================
+
+		% ===================================================================
+		function [d1, d2] = getPropertyDocumentation(mc)
+		%> @fn getPropertyDocumentation
+		%> @brief Return property descriptions without metaclass help parsing
+		%> Avoid meta.property Description/DetailedDescription which parses
+		%> every class help file via MATLAB's help system on first access;
+		%> parse the short Doxygen comments from the class source instead.
+		%> @param mc meta.class to inspect
+		%> @return d1 cell array of property descriptions
+		%> @return d2 cell array of detailed property descriptions
+		% ===================================================================
+			persistent cache
+			if isempty(cache)
+				cache = containers.Map('KeyType','char','ValueType','any');
+			end
+			n = numel(mc.PropertyList);
+			d1 = cell(1,n); d2 = cell(1,n);
+			for i = 1:n
+				p = mc.PropertyList(i);
+				cname = p.DefiningClass.Name;
+				if ~isKey(cache, cname)
+					cache(cname) = baseStimulus.parseClassPropertyDocs(cname);
+				end
+				docs = cache(cname);
+				if isKey(docs, p.Name)
+					entry = docs(p.Name);
+					d1{i} = entry{1};
+					d2{i} = entry{2};
+				else
+					d1{i} = '';
+					d2{i} = '';
+				end
+			end
+		end
+
+		% ===================================================================
+		function docs = parseClassPropertyDocs(className)
+		%> @fn parseClassPropertyDocs
+		%> @brief Parse property comments directly from a class source file
+		%> @param className name of class to parse
+		%> @return docs containers.Map of property name -> {description, detail}
+		% ===================================================================
+			docs = containers.Map('KeyType','char','ValueType','any');
+			filePath = which(className);
+			if isempty(filePath) || ~isfile(filePath)
+				return
+			end
+			try
+				source = fileread(filePath);
+				lines = regexp(source, '\r\n|\n|\r', 'split');
+				inProps = false;
+				pending = {};
+				blockPattern = ['^\s*properties\s*(?:$|%|\(\s*(?:SetAccess|' ...
+					'GetAccess|Access|Dependent|Hidden|Transient|Constant|' ...
+					'Abstract)\b)'];
+				for i = 1:numel(lines)
+					raw = lines{i};
+					trimmed = strtrim(raw);
+					if ~inProps
+						if ~isempty(regexpi(trimmed, blockPattern, 'once'))
+							inProps = true;
+							pending = {};
+						end
+						continue
+					end
+					if ~isempty(regexp(trimmed, '^end\b', 'once'))
+						inProps = false;
+						pending = {};
+						continue
+					end
+					if startsWith(trimmed, '%')
+						idx = find(raw == '%', 1, 'first');
+						commentText = raw(idx+1:end);
+						if startsWith(trimmed, '%>')
+							pending{end+1} = commentText; %#ok<AGROW>
+						else
+							pending{end+1} = strtrim(commentText); %#ok<AGROW>
+						end
+						continue
+					end
+					if isempty(trimmed)
+						continue
+					end
+					tok = regexp(trimmed, '^([A-Za-z]\w*)', 'tokens', 'once');
+					if ~isempty(tok) && ~isempty(pending)
+						if ~isKey(docs, tok{1})
+							docs(tok{1}) = {pending{1}, strjoin(pending(2:end), newline)};
+						end
+					end
+					pending = {};
+				end
+			catch
+				%> keep parsed entries; missing entries simply have no tooltip
+			end
+		end
+
+	end%---END PRIVATE STATIC HELPERS---%
 
 	%=======================================================================
 	methods ( Access = protected ) %-------PRIVATE (protected) METHODS-----%

@@ -894,16 +894,37 @@ classdef taskSequence < optickaCore & dynamicprops
 				return
 			end
 			outvals = me.outValues;
-			data = cell(size(outvals,1),(size(outvals,2)*2)+3);
+			nRows = size(outvals,1);
+			data = cell(nRows,(size(outvals,2)*2)+3);
+			%> cache formatted values per variable level; avoids calling
+			%> num2str once per trial for large protocols
+			levelCache = cell(1, me.nVars);
+			levelDone = cell(1, me.nVars);
+			for j = 1:me.nVars
+				nLevels = numel(me.nVar(j).values);
+				levelCache{j} = cell(1, nLevels);
+				levelDone{j} = false(1, nLevels);
+			end
+			hasMap = ~isempty(me.outMap) && size(me.outMap,1) == nRows && ...
+				size(me.outMap,2) >= me.nVars;
 			a = 1;
-			for i = 1:size(outvals,1)
+			for i = 1:nRows
 				for j = 1:me.nVars
-					if iscell(outvals{i,j})
-						data{i,j} = num2str(outvals{i,j}{1},'%2.3g ');
-					elseif length(outvals{i,j}) > 1
-						data{i,j} = num2str(outvals{i,j},'%2.3g ');
+					if hasMap; g = me.outMap(i,j); else; g = 0; end
+					if g >= 1 && g <= numel(levelDone{j}) && levelDone{j}(g)
+						data{i,j} = levelCache{j}{g};
 					else
-						data{i,j} = outvals{i,j};
+						if iscell(outvals{i,j})
+							data{i,j} = num2str(outvals{i,j}{1},'%2.3g ');
+						elseif length(outvals{i,j}) > 1
+							data{i,j} = num2str(outvals{i,j},'%2.3g ');
+						else
+							data{i,j} = outvals{i,j};
+						end
+						if g >= 1 && g <= numel(levelDone{j})
+							levelCache{j}{g} = data{i,j};
+							levelDone{j}(g) = true;
+						end
 					end
 				end
 				data{i,me.nVars+1} = me.outIndex(i);
