@@ -1027,43 +1027,62 @@ classdef optickaCore < handle
 		%>
 		%> @param
 		% ===================================================================
+			%> path discovery (PTB root/version, home, OptickaFiles folders) is
+			%> constant for a MATLAB session; resolve once and cache it
+			persistent pRoot pPTBroot pPTBconfig pPTBversion pHome ...
+				pParent pSavedData pProtocols pCalibration
+			if isempty(pRoot)
+				pRoot = optickaRoot();
+				pPTBroot = PsychtoolboxRoot;
+				pPTBconfig = PsychtoolboxConfigDir;
+				pPTBversion = '';
+				try
+					v = splitlines(PsychtoolboxVersion);
+					pPTBversion = v{1};
+				end %#ok<*TRYNC>
+				if ismac || isunix
+					pHome = getenv('HOME');
+				else
+					pHome = 'C:';
+				end
+				pParent = [pHome filesep 'OptickaFiles'];
+				if ~isfolder(pParent)
+					status = mkdir(pParent);
+					if status == 0; warning('Could not create OptickaFiles folder'); end
+				end
+				pSavedData = [pParent filesep 'SavedData'];
+				if ~isfolder(pSavedData)
+					status = mkdir(pSavedData);
+					if status == 0; warning('Could not create SavedData folder'); end
+				end
+				pProtocols = [pParent filesep 'Protocols'];
+				if ~isfolder(pProtocols)
+					status = mkdir(pProtocols);
+					if status == 0; warning('Could not create Protocols folder'); end
+				end
+				pCalibration = [pParent filesep 'Calibration'];
+				if ~isfolder(pCalibration)
+					status = mkdir(pCalibration);
+					if status == 0; warning('Could not create Calibration folder'); end
+				end
+			end
 			me.paths(1).whatami = me.className;
-			me.paths.root = optickaRoot();
-			me.paths.whereami = me.paths.root;
-			me.paths.PTBroot = PsychtoolboxRoot;
-			me.paths.PTBconfig = PsychtoolboxConfigDir;
-			try v = splitlines(PsychtoolboxVersion); me.paths.PTBversion = v{1};end
+			me.paths.root = pRoot;
+			me.paths.whereami = pRoot;
+			me.paths.PTBroot = pPTBroot;
+			me.paths.PTBconfig = pPTBconfig;
+			if ~isempty(pPTBversion); me.paths.PTBversion = pPTBversion; end
 			if ~isfield(me.paths, 'stateInfoFile')
 				me.paths.stateInfoFile = '';
 			end
 			if ~isfield(me.paths, 'userFunctionsFile')
 				me.paths.userFunctionsFile = '';
 			end
-			if ismac || isunix
-				me.paths.home = getenv('HOME');
-			else
-				me.paths.home = 'C:';
-			end
-			me.paths.parent = [me.paths.home filesep 'OptickaFiles'];
-			if ~isfolder(me.paths.parent)
-				status = mkdir(me.paths.parent);
-				if status == 0; warning('Could not create OptickaFiles folder'); end
-			end
-			me.paths.savedData = [me.paths.parent filesep 'SavedData'];
-			if ~isfolder(me.paths.savedData)
-				status = mkdir(me.paths.savedData);
-				if status == 0; warning('Could not create SavedData folder'); end
-			end
-			me.paths.protocols = [me.paths.parent filesep 'Protocols'];
-			if ~isfolder(me.paths.protocols)
-				status = mkdir(me.paths.protocols);
-				if status == 0; warning('Could not create Protocols folder'); end
-			end
-			me.paths.calibration = [me.paths.parent filesep 'Calibration'];
-			if ~isfolder(me.paths.calibration)
-				status = mkdir(me.paths.calibration);
-				if status == 0; warning('Could not create Calibration folder'); end
-			end
+			me.paths.home = pHome;
+			me.paths.parent = pParent;
+			me.paths.savedData = pSavedData;
+			me.paths.protocols = pProtocols;
+			me.paths.calibration = pCalibration;
 			if isdeployed
 				me.paths.deploypath = ctfroot;
 			end
@@ -1076,31 +1095,38 @@ classdef optickaCore < handle
 		function getFonts(me)
 		%> @fn getFonts(me)
 		%> @brief Checks OS and assigns a sans and mono font
-			lf = listfonts;
-			if ismac
-				me.sansFont = 'Avenir Next';
-				me.monoFont = 'Menlo';
-			elseif ispc
-				me.sansFont = 'Calibri';
-				me.monoFont = 'Consolas';
-			else %linux
-				me.sansFont = 'Ubuntu'; 
-				me.monoFont = 'Ubuntu Mono';
+			%> listfonts() calls into Java and costs ~40 ms every call; cache
+			%> the chosen fonts for this MATLAB session
+			persistent sansFont monoFont
+			if isempty(sansFont)
+				lf = listfonts;
+				if ismac
+					sansFont = 'Avenir Next';
+					monoFont = 'Menlo';
+				elseif ispc
+					sansFont = 'Calibri';
+					monoFont = 'Consolas';
+				else %linux
+					sansFont = 'Ubuntu';
+					monoFont = 'Ubuntu Mono';
+				end
+				if matches('Graublau Sans', lf)
+					sansFont = 'Graublau Sans';
+				elseif matches('Source Sans 3', lf)
+					sansFont = 'Source Sans 3';
+				elseif matches('Source Sans Pro', lf)
+					sansFont = 'Source Sans Pro';
+				end
+				if matches('Fira Code', lf)
+					monoFont = 'Fira Code';
+				elseif matches('Cascadia Code', lf)
+					monoFont = 'Cascadia Code';
+				elseif matches('JetBrains Mono', lf)
+					monoFont = 'JetBrains Mono';
+				end
 			end
-			if matches('Graublau Sans', lf)
-				me.sansFont = 'Graublau Sans';
-			elseif matches('Source Sans 3', lf)
-				me.sansFont = 'Source Sans 3';
-			elseif matches('Source Sans Pro', lf)
-				me.sansFont = 'Source Sans Pro';
-			end
-			if matches('Fira Code', lf)
-				me.monoFont = 'Fira Code';
-			elseif matches('Cascadia Code', lf)
-				me.monoFont = 'Cascadia Code';
-			elseif matches('JetBrains Mono', lf)
-				me.monoFont = 'JetBrains Mono';
-			end
+			me.sansFont = sansFont;
+			me.monoFont = monoFont;
 		end
 		
 		% ===================================================================

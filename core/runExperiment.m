@@ -1726,12 +1726,14 @@ classdef runExperiment < optickaCore
 		%>
 		%> Migrate to use a metaStimulus object to manage stimulus objects
 		% ===================================================================
+			if isa(in,'metaStimulus')
+				me.stimuli = in;
+				return
+			end
 			if isempty(me.stimuli) || ~isa(me.stimuli,'metaStimulus')
 				me.stimuli = metaStimulus();
 			end
-			if isa(in,'metaStimulus')
-				me.stimuli = in;
-			elseif isa(in,'baseStimulus')
+			if isa(in,'baseStimulus')
 				me.stimuli{1} = in;
 			elseif iscell(in)
 				me.stimuli.stimuli = in;
