@@ -7,16 +7,12 @@ rm -rf docs/
 
 MATLAB=`which matlab`
 
-# Auto-run Matlab, publishing HTML output from optickatest.m
-# and optickaBehaviourTest.m
-if [[ "$(uname -s)" = "Darwin" ]]; then 
-	if [ -f $MATLAB ]; then
-		$MATLAB -nodesktop -r "Screen('Preference', 'SkipSyncTests', 2);publish('optickaTest.m');sca;close all;clear all;pause(1);publish('optickaBehaviourTest.m');sca;close all;clear all;pause(1);exit"
-	fi
-else
-	if [ -f $MATLAB ]; then
-		$MATLAB -nodesktop -r "publish('optickaTest.m');sca;close all;clear all;pause(1);publish('optickaBehaviourTest.m');pause(1);exit"
-	fi
+# Auto-run Matlab, publishing HTML output from optickaTest.m
+# and optickaBehaviourTest.m using non-interactive batch mode.
+# Run separately so each demo starts with a clean PTB/audio state.
+if [ -f "$MATLAB" ]; then
+	"$MATLAB" -batch "Screen('Preference', 'SkipSyncTests', 2); publish('optickaTest.m');"
+	"$MATLAB" -batch "Screen('Preference', 'SkipSyncTests', 2); publish('optickaBehaviourTest.m');"
 fi
 
 # We scrape the version number from the main opticka file
@@ -41,15 +37,11 @@ echo; echo "---> Ran doxygen"
 sleep 1
 mv html/ docs/
 
-list=("uihelpvars" "uihelpstims" "uihelpstate" "uihelpfunctions" "uihelptask" "METHODS" "INSTALL")
-for x in $list; do
-	pandoc -d "help/help.yaml" -o "help/${x}.html" "help/${x}.md"
-done
+echo; echo "---> Will build Help HTML and PDF"; echo
+(cd help && ./makeUIDocs)
 cp -v help/*.html docs/
-cp -rv help/media docs/media 
-# needs typst installed, and the typst binary in your path. See https://typst.app/docs/install
-[[ -x "$(command -v typst)" ]] && pandoc -d "help/pdf.yaml" -o "help/opticka-docs.pdf" "help/opticka-docs.md"
-cp -v help/opticka-docs.pdf docs/
+if [ -d help/media ]; then cp -rv help/media docs/media; fi
+if [ -f help/opticka-docs.pdf ]; then cp -v help/opticka-docs.pdf docs/; fi
 
 if [[ "$(uname -s)" = "Darwin" ]]; then 
 	open docs/index.html

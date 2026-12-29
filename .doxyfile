@@ -38,7 +38,7 @@ PROJECT_NAME           = "Opticka"
 # could be handy for archiving the generated documentation or if some version
 # control system is used.
 
-PROJECT_NUMBER = 2.18.1
+PROJECT_NUMBER = 3.00.01
 
 # Using the PROJECT_BRIEF tag one can provide an optional one line description
 # for a project that appears at the top of each page and should give viewer a
@@ -939,6 +939,9 @@ EXCLUDE_PATTERNS       = */ui/* \
                          */+uix/* \
                          */+uiextras/* \
                          */tools/* \
+                         */tests/* \
+                         */bench/* \
+                         */ci/* \
                          */ReadPLX/* \
                          */nex/* \
                          */arduino/*
