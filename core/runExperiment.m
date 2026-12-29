@@ -65,7 +65,7 @@ classdef runExperiment < optickaCore
 		%> user functions file that can be passed to the state machine
 		userFunctionsFile char		= ''
 		%> what strobe device to use
-		%> device = '' | display++ | datapixx | labjackt | labjack | nirsmart
+		%> device = '' | display++ | datapixx | labjackt | labjack | nirsmart | mentalab | lsl
 		%> optional port = not needed for most of the interfaces
 		%> optional config = plain | plexon style strobe
 		%> default stim OFF strobe value (if strobe.device is not empty)
@@ -471,8 +471,8 @@ classdef runExperiment < optickaCore
 						tL.lastvbl = tL.t.vbl;
 					end
 
-					%======LabJack: I/O needs to send strobe immediately after screen flip -----%
-					if me.sendStrobe && matches(me.strobe.device,{'labjackt','nirsmart'})
+					%======LabJack/LSL: I/O sends strobe immediately after screen flip -----%
+					if me.sendStrobe && matches(me.strobe.device,{'labjackt','nirsmart','lsl'})
 						sendStrobe(io); me.sendStrobe = false;
 					end
 					
@@ -2485,6 +2485,23 @@ classdef runExperiment < optickaCore
 					fprintf('===> Using labjack for strobed I/O...\n')
 				else
 					warning('===> !!! labJackT could not properly open !!!');
+				end
+			elseif strcmp(me.strobe.device,'lsl')
+				if ~isa(me.strobeDevice,'LSLManager')
+					me.strobeDevice = LSLManager('verbose',me.verbose);
+				end
+				io = me.strobeDevice;
+				io.name = me.name;
+				%> name the stream after the session when available so several
+				%> experiments on one network stay distinguishable
+				if ~isempty(me.name) && ~strcmpi(me.name,'Run Experiment')
+					io.streamName = me.name;
+				end
+				open(io);
+				if io.isOpen
+					fprintf('===> Using LSL outlet "%s" for strobed I/O...\n', io.streamName)
+				else
+					warning('===> !!! Couldn''t open LSLManager, is liblsl-Matlab installed? !!!')
 				end
 			else
 				me.strobeDevice = ioManager();

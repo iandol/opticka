@@ -168,7 +168,19 @@ classdef AudioManagerTest < matlab.unittest.TestCase
 				'Skipping PTB beep test in CI');
 			am = audioManager('verbose', false);
 			am.setup;
-			am.beep(1000, 0.5, 0.5);
+			am.beep(2000, 0.5, 0.5);
+			verifyTrue(testCase, am.isSetup, 'should be set up');
+		end
+
+		% ===================================================================
+		%> @brief Test beep produces sound — requires PTB audio.
+		% ===================================================================
+		function testDemo(testCase)
+			assumeFalse(testCase, ~isempty(getenv('GITHUB_ACTIONS')), ...
+				'Skipping PTB beep test in CI');
+			am = audioManager('verbose', false);
+			am.setup;
+			am.demo();
 			verifyTrue(testCase, am.isSetup, 'should be set up');
 		end
 	end

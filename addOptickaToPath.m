@@ -66,7 +66,7 @@ addpath(addPath{:}); %> addpath does not accept a string array
 % If they exist in the same folder that opticka is stored, add them to
 % path.
 parentFolder = fileparts(opath); % Adjust this to your actual parent folder
-folderNames = ["Palamedes", "CageLab-Code", "matlab-jzmq", "matmoteGO", "PTBSimia"];
+folderNames = ["Palamedes", "CageLab-Code", "matlab-jzmq", "matmoteGO", "PTBSimia", "liblsl-Matlab"];
 if addPTB; folderNames = [folderNames "Psychtoolbox"]; end
 
 % Loop through each folder name
@@ -88,6 +88,13 @@ for i = 1:length(folderNames)
 			qAdd	 = contains(ptbPaths,pathExceptions); % true where exceptions match
 			addpath(ptbPaths{~qAdd});
 			fprintf('Additionally added to path with subfolders: %s\n', folderPath);
+		elseif strcmp(folderNames(i), "liblsl-Matlab")
+			%> liblsl-Matlab keeps its lsl_* .m files at the root and the
+			%> compiled mex files in bin/, both of which must be on the path
+			addpath(folderPath);
+			binPath = fullfile(folderPath, "bin");
+			if isfolder(binPath); addpath(binPath); end
+			fprintf('Additionally added to path: %s (+ bin)\n', folderPath);
 		else
 			% Add the folder to the MATLAB path
 			addpath(folderPath);

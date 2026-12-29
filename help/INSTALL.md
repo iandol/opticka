@@ -13,6 +13,8 @@ title: Installing Opticka
 * For Alyx, we use an S3-like store and use the [minio-cli](https://github.com/minio/mc) to send data from MATLAB to the object store.
 * [Eyelink developer kit](https://www.sr-support.com) for Eyelink eyetrackers. «Class = eyelinkManager»
 * [Titta Toolbox](https://github.com/dcnieho/Titta) for Tobii Pro eyetrackers. «Class = tobiiManager»
+* [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) for LabStreamingLayer (LSL) outlets/inlets. Clone it as a sibling of opticka (e.g. `~/Code/liblsl-Matlab`) and run `build_mex`; `addOptickaToPath` adds its root and `bin/` folders automatically. «Class = LSLManager»
+* [LabRecorder](https://github.com/labstreaminglayer/App-LabRecorder/releases) (`LabRecorderCLI` >= 1.19, optional) for end-to-end XDF recording tests in `tests/LSLManagerLabRecorderTest.m`. Put `LabRecorderCLI` on the PATH or set `LABRECORDER_CLI` to spawn a throwaway recorder; to drive an existing GUI/CLI instance instead, enable RCS in LabRecorder (`RCSEnabled=1` in `~/.config/LabRecorder/LabRecorder.cfg`, ticked "Enable RCS", default port 22345) and set `LABRECORDER_RCS_PORT` before running the tests; if that port is unreachable the suite warns and falls back to spawning `LabRecorderCLI` (skipping when no CLI is available). «Test tag = labrecorder»
 * [Palamedes Toolbox](https://www.palamedestoolbox.org) to enable staircase behavioural task control.
 * [LJM](https://labjack.com/support/software/installers/ljm) for LabJack T4 / T7 digital I/O devices. «Class = labJackT»
 * [Exodriver](https://labjack.com/support/software/installers/exodriver) for LabJack U3/6 devices. «Class = labJack»

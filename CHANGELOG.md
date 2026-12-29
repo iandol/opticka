@@ -3,10 +3,41 @@
 > [!NOTE]
 > Changes which may affect your use of Opticka will be detailed here, starting with V2.16.x
 
-## Unreleased
+## V3.00.01
 
 ### New Features
 
+* **LabStreamingLayer (`LSLManager`)** — new `communication/LSLManager.m`
+  wrapping the [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab)
+  toolbox. It checks the dependency in its constructor (error with install
+  instructions when missing), provides outlet/inlet management, stream
+  discovery, timestamped sample/chunk pushing, receiver-style buffered
+  recording (`peekN`/`consumeN` and time ranges with local-time correction),
+  a TittaLSL-compatible 37-channel `Gaze` outlet for other eye trackers, and
+  the Opticka strobe IO contract (`strobe.device = 'lsl'` in
+  `runExperiment`). It detects TittaLSL on the path and shares its bundled
+  liblsl through a temp bin shim so both toolboxes use one library instance
+  instead of loading two copies into the MATLAB process.
+  `addOptickaToPath` adds a sibling `liblsl-Matlab` folder (root and `bin/`)
+  automatically; `tests/LSLManagerTest.m` covers the class, and
+  `tests/LSLManagerLabRecorderTest.m` records its outlets with a live
+  LabRecorderCLI (remote control over TCP, then verifies the XDF file);
+  the recording test runs for ~5 s and covers Markers (explicit markers
+  plus strobed words via `sendStrobe`, `prepareStrobe`/`triggerStrobe` and
+  `sendTTL`), 3-channel EEG, 37-channel Gaze and a `cf_string` Text stream
+  with timestamped messages; setting `LABRECORDER_RCS_PORT` switches the
+  suite to attach mode and drives an already-running LabRecorder GUI/CLI
+  over RCS instead of spawning a new CLI (if that port is unreachable the
+  suite warns and falls back to spawning LabRecorderCLI; it self-skips when
+  no CLI is available); the suite is tagged `labrecorder` (excluded from
+  CI).
+* **Dichoptic SSVEP task** (`CoreProtocols/Dichoptic_SSVEP.m` + `.mat`,
+  `CoreProtocols/Dichoptic_SSVEP_UserFunctions.m`) — stereo-mode SSVEP protocol
+  that draws a separate grating for each eye through the left/right draw
+  buffers (`switchChannel(0)`/`switchChannel(1)`), with a fixation cross in
+  both eyes, so the two eyes can be driven with independent direction and
+  contrast. Its user functions assert `sM.stereoMode > 0` in `initialSetup`;
+  the task does not use an eyetracker.
 * **Binocular eye tracking and analysis** — `eyelinkManager` and
   `eyelinkAnalysis` now handle all three EyeLink eye identifiers end to end
   (`LEFT_EYE` 0, `RIGHT_EYE` 1, `BINOCULAR` 2), declared as class constants so
@@ -71,7 +102,9 @@
   to mono for anything outside the anaglyph modes 6–9. Quad-buffered (1),
   frame-doubling (2/3), split-screen (4/5), multi-window (10),
   frame-sequential (11) and custom-pipeline (12) all work, and the anaglyph
-  gains are only touched for modes 6–9. In stereo, `winRect` and `xCenter` come
+  gains are only touched for modes 6–9. The Opticka GUI now forwards its
+  stereo-mode control (`OKStereoMode`) to `screenManager.stereoMode`. In
+  stereo, `winRect` and `xCenter` come
   from `Screen('Rect',win)` — the per-eye viewport — which is what
   split-screen/haploscope layouts need, since PTB reports the half-width rect
   rather than the physical window.
@@ -121,7 +154,35 @@
   `stimuli/lib`, `tests/` and `ci/` never reach the search path. Add a new code
   folder to `pathFolders` in `addOptickaToPath.m` or its functions will not be
   found (`runOptickaTests` still asks you to `addpath('tests')`).
-* **optickaCore** — version 2.18.15; `verbose` is a validated logical.
+* **stateMachine function caching** — `update()` now uses cached
+  `withinFcn`/`transitionFcn` cells (`stackWithinFcns`, `stackTransFcns`,
+  `stackLen`) populated on state entry/stack change instead of copying the
+  current state struct and reading its fields every tick; transition names
+  skip `strtok` unless whitespace is present and within-state handles are
+  called directly rather than through `feval`. Applies to the flat machine and
+  both hierarchical variants. `eyetrackerCore`/`pupilCoreManager` also append
+  the dummy/raw gaze traces incrementally instead of copying the whole history
+  each sample.
+* **Opticka UI startup and protocol loading** — preference I/O is batched, the
+  constructor skips a redundant `addOptickaToPath`, the splash frame is hidden
+  before disposal (avoiding a 6–12 s AWT stall) and `runExperiment.initialise`
+  no longer calls `rendererinfo()` (cold cost ~8 s). Protocol loading removes
+  the blocking `drawnow`, caches stimulus property Doxygen parsing per class,
+  caches formatted variable values in `taskSequence.buildTable`, avoids
+  throwaway `metaStimulus`/`taskSequence` objects and caches font discovery
+  (`listfonts` ~40 ms/object) plus static path roots in `optickaCore`.
+  Measured on fresh Xvfb R2026b: UI open/close 32.5/12.8/12.2 s →
+  10.4/2.6/2.3 s; ColourGrating protocol load 22.5 s → 2.3 s cold
+  (2.75 → 1.27 s warm), other protocols 3.1–5.8 → 0.9–1.2 s; protocol object
+  reconstruction 0.60 → 0.29 s warm median.
+* **animationManager many-body performance** — body sync writes the draw
+  fields directly with a cached degree→pixel transform instead of calling
+  `updateXY()` per body (50 balls: 12.1 → 5.2 ms/frame, 33 → 77 fps), a new
+  `stimuli/lib/opticka-physics.jar` (`src/opticka/PhysicsSync.java`, built by
+  `build-physics-jar.sh`) reads all tracked bodies in one JNI call, and
+  `metaStimulus.drawBatch`/`imageStimulus.batchArgs` batch homogeneous sprites
+  into one `Screen('DrawTextures')` call (150 balls: 21.0 → 5.3 ms/frame,
+  60 Hz locked, no dropped frames). Mixed stimulus sets fall back to `draw()`.
 
 ### Bug Fixes
 
@@ -152,17 +213,6 @@
   died with `Index exceeds array bounds`; `checkfilePath` now falls back to
   the default movie, and `count` is estimated from `duration*fps` instead of
   printing an empty frame count.
-* **`menuN` radio buttons only worked on R2026b** — a radio button could only
-  be parented to a `ButtonGroup` until R2026b, which added figures, tabs, panels
-  and grid layouts as parents together with the new `uiselectiongroup`; on
-  R2025b and older `uiradiobutton(grid, …)` fails with "parent must be a
-  buttongroup" (the release-specific docs' mention of `GridLayout` refers to
-  where the *button group* may live). The menu now parents the buttons to a
-  `uibuttongroup` on every release, sizes the grid row for the button count
-  (a button group never arranges its own children) and stacks them explicitly.
-  This also fixes single selection: radio buttons parented to a grid are not
-  mutually exclusive, so `find(cellfun(@(r) r.Value, hw))` could return several
-  indices on R2026b.
 * **The EDF API's no-data sentinel is not always `MISSING_DATA`** — gaze the
   tracker never acquired can come back as **~1e8** in `FSAMPLE.gx/gy` (both
   eyes, pupil 0) rather than −32768; `edf2asc` prints `.` for the same samples.
@@ -233,9 +283,55 @@
   state is now set last.
 * **animationManager** — the "RigidBody World … created" banner is only
   printed when `verbose` is true.
+* **animationManager body sizing** — `addBody` sized a physics body from
+  `getP('size')`, which is degrees for `imageStimulus` but pixels for
+  `gratingStimulus` once setup has run, producing absurdly large circles (a 5°
+  grating became a 90° radius body); bodies now take the drawn rect size
+  (`szPx`/`RectWidth(mvRect)`) converted with `ppd`, keeping the pixel-size
+  and `getP('size')` fallbacks.
+* **`eyelinkAnalysis.plot` crashed when a protocol had no variables** — the
+  plotting code indexed `me.vars(1).name` and requested a zero-size colour map
+  for an empty variable list; single/no-variable sessions now use a one-colour
+  map and index 1, and the figure keeps the default renderer.
+* **Protocols without variables stopped after one trial** — `taskSequence`
+  returned `minTrials = 0` when `nVars == 0`, so `nRuns = minTrials * nBlocks`
+  was 0; protocols such as FixationTraining (0 variables, `tS.useTask=false`)
+  ended after the first correct trial. With no variables there is one
+  condition per block, so `minTrials` is 1 and `nRuns` equals `nBlocks` again
+  (regression test added).
+* **Eyelink session files and tracker overlay** — `eyelinkManager` now uses a
+  unique per-setup temporary file name (`eL<hex>`) and writes a `FILENAME`
+  message into the EDF, so concurrent/rapid sessions cannot save over each
+  other; it passes the PPA handle (`aM.aHandle`) to the tracker defaults,
+  clears the tracker screen before disconnecting, and `trackerDrawText` now
+  accepts `x`/`y` coordinates (defaulting to the operator-screen centre).
+  `eyelinkCustomCallback.m` was refreshed from current upstream and
+  `eyelinkAnalysis.incorrectValue` now defaults to `-5` to match opticka task
+  codes.
+* **Protocol state-info copy name collision** — storing a protocol copy now
+  saves its state file as `<protocolName>.m` instead of
+  `<protocolName>-stateInfo.m`, avoiding collisions with the protocol name
+  when loading.
 
 ### Tests
 
+* **New unit test suite** (`tests/`) — 41 class-based test files covering the
+  stimulus classes (grating, gabor, log-gabor, revcor, dots, ndots, image,
+  movie, checkerboard, polar board/grating, aprilTag, bar, disc, spot, dotline,
+  fixation cross, colour grating, `metaStimulus`, …), the managers
+  (`screenManager`, `audioManager`, `taskSequence`, `timeLogger`,
+  `touchManager`, `alyxManager`, `eyetrackerCore`, `runExperiment`, `LSLManager`)
+  and the state machines (flat, both HSM variants, `stateNode`). Tests carry a
+  `CI` or `hardware` tag; anything that opens a PTB window is `hardware` and is
+  excluded from the default run.
+* **LSL suite** — `LSLManagerTest` exercises construction/dependency checks,
+  outlet/inlet round trips, metadata, buffered `peekN`/`consumeN` recording,
+  time-range queries, the strobe IO contract, the 37-channel gaze outlet,
+  string streams and timer polling; `LSLManagerLabRecorderTest` records
+  Markers/EEG/Gaze/Text streams for ~5 s with a spawned `LabRecorderCLI --rcs`
+  or an attached LabRecorder (`LABRECORDER_RCS_PORT`), then verifies the XDF
+  using `tests/private/readXdfMini.m`. Tagged `labrecorder` and excluded from
+  CI (self-skips when no LabRecorder is available).
 * **Movie playback regression tests** — the new `tests/movieTrialHarness.m`
   replays a complete MOC-style trial loop (warm up, blank with the staggered
   `update(stimuli,i)` dispatch, draw/animate/flip) on a metaStimulus and
@@ -246,15 +342,6 @@
   `testTrialHarnessPlaysFrames` and `testTrialHarnessShortBlank`; the four
   playback tests fail on the pre-fix class (frames arrive every 16.7 ms
   instead of 40 ms) and pass after it.
-* **New unit test suite** (`tests/`) — 38 class-based test files covering the
-  stimulus classes (grating, gabor, log-gabor, revcor, dots, ndots, image,
-  movie, checkerboard, polar board/grating, aprilTag, bar, disc, spot, dotline,
-  fixation cross, colour grating, `metaStimulus`, …), the managers
-  (`screenManager`, `audioManager`, `taskSequence`, `timeLogger`,
-  `touchManager`, `alyxManager`, `eyetrackerCore`, `runExperiment`) and the
-  state machines (flat, both HSM variants, `stateNode`). Tests carry a `CI` or
-  `hardware` tag; anything that opens a PTB window is `hardware` and is
-  excluded from the default run.
 * **`tests/runOptickaTests.m`** — local runner with `includeTag`/`excludeTag`
   filtering, because the legacy `runtests` `-IncludeTag`/`-ExcludeTag` flags are
   rejected by recent MATLAB releases. `runOptickaTests('excludeTag','hardware')`
@@ -298,9 +385,11 @@
 * **GitHub Actions** (`.github/workflows/matlab-tests.yml`) — two jobs: the
   tagged unit tests, and the `Screen` hardware tests under `Xvfb`. The workflow
   installs PTB 3.0.21 (the last version usable in CI), clones `matlab-jzmq`,
-  clears the executable-stack flag on the PTB mex files with `patchelf` (current
-  kernels otherwise refuse to load them: *"cannot enable executable stack"*) and
-  installs a patched `Screen.mexa64`.
+  installs the SR Research EyeLink EDF API (`libedfapi`) so the real-EDF tests
+  run, clears the executable-stack flag on the PTB mex files with `patchelf`
+  (current kernels otherwise refuse to load them: *"cannot enable executable
+  stack"*), installs a patched `Screen.mexa64` and excludes `labrecorder`-tagged
+  tests.
 * **Patched PTB `Screen` for CI** (`ci/ptb/`) — stock `Screen` segfaults on Mesa
   llvmpipe (what Xvfb provides on a runner) because `glXQueryDrawable` is called
   through a NULL GLX dispatch slot in `PsychOSSetVBLSyncLevel`; the patch skips
@@ -312,9 +401,15 @@
   installer or `savepath`.
 * **README** — test badge added, install notes updated.
 * **AGENTS.md** — HSM semantics and the state-file contract documented.
+* **Docs** — `help/INSTALL.md` documents the optional `liblsl-Matlab` and
+  `LabRecorder` setup for LSL, and `help/METHODS.md` documents the `LSLManager`
+  API, buffered recording, gaze outlet and TittaLSL coexistence.
 
 ### Dependencies
 
+* **liblsl-Matlab** — optional dependency for `LSLManager` (a sibling checkout
+  added automatically by `addOptickaToPath`); `LSLManager` checks for it in its
+  constructor and shares TittaLSL's bundled liblsl when both are present.
 * **dyn4j 6.0.0** — `animationManager` now ships dyn4j **6.0.0** (was 5.0.2) in
   `stimuli/lib/` and verifies at construction that this is the version Java
   actually loaded. A different dyn4j jar already on the class path (a stale
@@ -330,14 +425,16 @@
 
 ### Summary
 
-40 commits, 131 files changed, 22,587 insertions(+), 3,305 deletions(-) — version
-2.18.15.
+68 commits, 157 files changed, 31,269 insertions(+), 3,906 deletions(-) — version
+3.00.01.
 
-The cycle is about **verifiability and new task support**: a full MATLAB unit
-test suite running in CI (including PTB window tests, which needed a patched
-`Screen`), hierarchical state machines, Lissajous-driven animation with a
-smooth-pursuit protocol, all PTB stereo modes, and two new visual tools
-(`annulusStimulus`, `PEPTest`).
+The cycle is about **verifiability, performance and new task support**: a full
+MATLAB unit test suite running in CI (including PTB window tests, which needed
+a patched `Screen`), hierarchical state machines, Lissajous-driven animation
+with a smooth-pursuit protocol, all PTB stereo modes, binocular EyeLink
+recording and analysis, LabStreamingLayer (`LSLManager`) outlets/inlets and a
+dichoptic SSVEP protocol, plus substantial startup, protocol-loading,
+state-machine and many-body animation speedups.
 
 ## V2.18.1
 

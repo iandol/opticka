@@ -692,14 +692,14 @@ classdef AnimationManagerTest < matlab.unittest.TestCase
 				'AbsTol', 1e-6, 'animator timeDelta from screen');
 			verifyEqual(testCase, am.nFrames, am.lissajous.nFrames, ...
 				'path generated at the screen frame rate');
-			for i = 1:12
+			for i = 1:16
 				draw(img); flip(sM); animate(img);
 				verifyEqual(testCase, img.xFinalD, am.x, 'AbsTol', 1e-9, ...
 					'stimulus X follows the path');
 				verifyEqual(testCase, img.yFinalD, am.y, 'AbsTol', 1e-9, ...
 					'stimulus Y follows the path');
 			end
-			verifyEqual(testCase, am.tick, 12, 'animator advanced with stimulus');
+			verifyEqual(testCase, am.tick, 16, 'animator advanced with stimulus');
 			reset(img); reset(am);
 		end
 

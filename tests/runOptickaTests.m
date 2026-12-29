@@ -54,6 +54,8 @@ function runOptickaTests(varargin)
 %>   JzmqCrossProcessTest       - jzmqConnection cross-process IPC tests (local only)
 %>   LissajousPathTest          - lissajousPath generation & constant-speed tests
 %>   LogGaborStimulusTest       - logGaborStimulus band-pass filter tests
+%>   LSLManagerTest            - LSLManager liblsl-Matlab outlet/inlet tests
+%>   LSLManagerLabRecorderTest - LSLManager + live LabRecorder XDF recording tests
 %>   MetaStimulusTest           - metaStimulus container tests
 %>   MovieStimulusTest          - movieStimulus property & PTB playback tests
 %>   NDotsStimulusTest          - ndotsStimulus limited-lifetime dots tests
@@ -72,6 +74,13 @@ function runOptickaTests(varargin)
 %> Tests tagged 'hardware' require PTB/audio hardware and are excluded from
 %> CI (GitHub Actions), where they filter themselves via assumptions. Run
 %> them locally with runOptickaTests('includeTag', 'hardware').
+%>
+%> Tests tagged 'labrecorder' require the LabRecorderCLI application
+%> (LabRecorder >= 1.19 with --rcs) and are excluded from CI as well; they
+%> self-skip when the CLI is not installed. Set LABRECORDER_RCS_PORT to the
+%> RCS port of a running LabRecorder (GUI or CLI) to attach to it instead of
+%> spawning a new CLI. Run them locally with
+%> runOptickaTests('includeTag', 'labrecorder').
 %>
 %> Copyright (c) 2026 Ian Max Andolina — LGPL3, see LICENCE.md
 	testDir = fileparts(mfilename('fullpath'));

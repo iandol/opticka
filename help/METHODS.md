@@ -460,6 +460,20 @@ The `ioManager` class provides a unified interface for digital I/O hardware (str
 
 -------------------------------
 
+## LabStreamingLayer (`LSLManager`)
+
+`communication/LSLManager.m` wraps the [liblsl-Matlab](https://github.com/labstreaminglayer/liblsl-Matlab) toolbox and requires it to be on the MATLAB path (the constructor checks and errors with install instructions if missing). It can be used as the Opticka strobe device (`strobe.device = 'lsl'`) or directly as a general LSL outlet/inlet manager.
+
+- Outlets: `open()` creates the primary `Markers` outlet (`streamName`, `streamType`, `channelCount`, `sampleRate`, `channelFormat`, `sourceId`, `metadata`). Additional streams: `createOutlet(name, type, channelCount, sampleRate, channelFormat, sourceId, desc, doStartSending)`, `destroyOutlet`, `startOutlet`/`stopOutlet`, `isStreaming`, `pushSample`, `pushChunk`, `haveConsumers`, `waitForConsumers`, `getOutletInfo`.
+- Inlets: `findStreams(timeout, type)`, `resolveStreams(prop, value, min, timeout)`, `resolvePredicate(pred, min, timeout)`, `createInlet(name, streamInfo)`, `openStream`, `pullSample`, `pullChunk`, `timeCorrection`, `getInletInfo`, `destroyInlet`.
+- Buffered receiver: `startRecording(name)`, `update(name)`, `peekN`/`consumeN`, `peekTimeRange`/`consumeTimeRange`, `clearBuffer`/`clearTimeRange`, `stopRecording(name, clear)`. Data structs hold `data`, `timestamps` (LSL clock) and `localTimestamps` (time-corrected). Poll-based by default so no timer interrupts the display loop; set `useTimer = true` for automatic polling.
+- Eye trackers: `createGazeOutlet` and `pushGaze` provide a TittaLSL-compatible 37-channel `Gaze` stream for any tracker.
+- Timing: `getLSLTime(GetSecs)` converts PTB timestamps to the LSL clock after `open()` calibrates the offset.
+- TittaLSL coexistence: no name/MEX collisions; when TittaLSL is on the path its bundled liblsl is loaded through a temp bin shim so both toolboxes share one library instance (`shareWithTittaLSL`, default true). `checkCollisions()` reports the state.
+- End-to-end test: `tests/LSLManagerLabRecorderTest.m` either spawns `LabRecorderCLI --rcs` on a free port, or attaches to an already-running LabRecorder (GUI or CLI) when `LABRECORDER_RCS_PORT` is set; it selects LSLManager streams over the RCS TCP protocol, records ~5 s of data into a temp XDF and verifies the file contents. The four recorded streams are Markers (explicit markers plus strobed words sent via `sendStrobe`, `prepareStrobe`/`triggerStrobe` and `sendTTL`), 3-channel 100 Hz EEG (500 samples), 37-channel Gaze and a `cf_string` Text stream with timestamped messages. Attach mode uses `filename {root:…} {template:…}` to choose the output path and detects completion by polling RCS; it changes the live instance's selection/output path but never kills it. If `LABRECORDER_RCS_PORT` is set but unreachable (e.g. LabRecorder was closed while the env var remains set), the tests warn and fall back to spawning `LabRecorderCLI` on a free port, skipping only when no CLI is available. A copy of the verified XDF is saved to `~/OptickaFiles/SavedData/LSLManagerLabRecorderTest/` and its full path is printed at the end of the test. Tagged `labrecorder` (excluded from CI; self-skips if neither a CLI nor an attach port is available).
+
+-------------------------------
+
 ## Behavioural Record ("bR" in the state file)
 
 The `behaviouralRecord` class creates a live performance plot showing success rates, response times, eye positions, and pupil size.

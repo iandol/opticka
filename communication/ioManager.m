@@ -245,6 +245,8 @@ classdef ioManager < optickaCore
 					type = 'DataPixx';
 				elseif isa(me.io,'arduinoManager')
 					type = 'Arduino';
+				elseif isa(me.io,'LSLManager')
+					type = 'LSL';
 				end
 			end
 		end
