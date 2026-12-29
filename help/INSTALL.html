@@ -6,183 +6,179 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Installing Opticka</title>
   <style>
-  html {font-family: Hoefler Text, Palatino, Georgia, serif;
-    color: #1a1a1a;
-    background-color: #fdfdfd;}
-
-  body {margin: 0 auto;
-    max-width: 40em;
-    padding-left: 15px;
-    padding-right: 15px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-    hyphens: auto;
-    overflow-wrap: break-word;
-    text-rendering: optimizeLegibility;
-    font-kerning: normal;
-  }
-
-  @media (max-width: 800px) {body {font-size: 0.9em;
-    padding: 1em;}
-    h1 {font-size: 1.8em;}
-  }
-
-  @media print {body {background-color: transparent;
-    color: black;
-    font-size: 12pt;}
-    p, h2, h3 {	orphans: 3;
-    widows: 3;}
-    h2, h3, h4 {	page-break-after: avoid;}
-  }
-
-  header {display: none;}
-  kbd {margin: 0px 0.1em;
-    padding: 0.1em 0.6em;
-    border-radius: 3px;
-    border: 1px solid rgb(204, 204, 204);
-    color: rgb(51, 51, 51);
-    line-height: 1.4;
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    display: inline-block;
-    box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
-    background-color: rgb(247, 247, 247);
-    text-shadow: 0 1px 0 #fff;
-  }
-  kbd:hover {box-shadow: 0 1px 0 0.5px;}
-  p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
-  a {color: #1a1a1a;}
-  a:visited {color: #1a1a1a;}
-  img {max-width: 100%;}
-  h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
-  h5, h6 {font-size: 1em;
-  font-style: italic;}
-  h6 {font-weight: normal;}
-  ol, ul {font-size: 18px;
-    line-height: 1.2em;
-    padding-left: 1.7em;
-    margin-top: 1em;}
-  li > ol, li > ul {margin-top: 0;}
-  blockquote {margin: 1em 0 1em 1.7em;
-    padding-left: 1em;
-    border-left: 2px solid #e6e6e6;
-    color: #606060;
-    font-style: italic;}
-  code {font-family: Fira Code, Menlo, Consolas, monospace;
-    font-size: 14px;
-    margin: 0;
-    background-color: #F0F0F0;
-    color:rgb(145, 16, 42);
-  }
-  pre {margin: 1em 0;
-    overflow: auto;
-  }
-  pre code {padding: 0;
-    overflow: visible;
-    overflow-wrap: normal;
-    background-color:transparent;
-    color: black;
-  }
-  pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
-  .sourceCode {background-color: transparent;
-    overflow: visible;
-  }
-  hr {background-color: #1a1a1a;
-    border: none;
-    height: 1px;
-    margin: 1em 0;
-  }
-  table {margin: 1em 0;
-    border-collapse: collapse;
-    width: 100%;
-    overflow-x: auto;
-    display: block;
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-  table caption {margin-bottom: 0.75em;}
-  tbody {margin-top: 0.5em;
-    border-top: 1px solid #1a1a1a;
-    border-bottom: 1px solid #1a1a1a;
-  }
-  th {border-top: 1px solid #1a1a1a;
-    padding: 0.25em 0.5em 0.25em 0.5em;
-  }
-  td {padding: 0.125em 0.5em 0.25em 0.5em;}
-  header {margin-bottom: 4em;
-    text-align: center;
-  }
-  #TOC li {list-style: none;}
-  #TOC ul {padding-left: 1.3em;}
-  #TOC > ul {padding-left: 0;}
-  #TOC a:not(:hover) {text-decoration: none;}
-  code{white-space: pre-wrap;}
-  span.smallcaps{font-variant: small-caps;}
-  span.underline{text-decoration: underline;}
-  div.column{display: inline-block; vertical-align: top; width: 50%;}
-  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
-  ul.task-list{list-style: none;}
-  pre > code.sourceCode { white-space: pre; position: relative;}
-  pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-  pre > code.sourceCode > span:empty { height: 1.2em; }
-  .sourceCode { overflow: visible; }
-  code.sourceCode > span { color: inherit; text-decoration: inherit; }
-  div.sourceCode { margin: 2em 0; }
-  pre.sourceCode { margin: 0; }
-  @media screen {
-  div.sourceCode { overflow: auto; background-color: #F0F0F0;}
-  }
-  @media print {
-  pre > code.sourceCode { white-space: pre-wrap;}
-  pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-  }
-  pre.numberSource code
-    { counter-reset: source-line 0; }
-  pre.numberSource code > span
-    { position: relative; left: -4em; counter-increment: source-line; }
-  pre.numberSource code > span > a:first-child::before
-    { content: counter(source-line);
-      position: relative; left: -1em; text-align: right; vertical-align: baseline;
-      border: none; display: inline-block;
-      -webkit-touch-callout: none; -webkit-user-select: none;
-      -khtml-user-select: none; -moz-user-select: none;
-      -ms-user-select: none; user-select: none;
-      padding: 0 4px; width: 4em;
-      color: #aaaaaa;
-    }
-  pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
-  @media screen {
-  pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
-  }
-  code span.al { color: #ff0000; font-weight: bold; } /* Alert */
-  code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
-  code span.at { color: #7d9029; } /* Attribute */
-  code span.bn { color: #40a070; } /* BaseN */
-  code span.bu { color: #008000; } /* BuiltIn */
-  code span.cf { color: #0044a3; font-weight: bold; } /* ControlFlow */
-  code span.ch { color: #4070a0; } /* Char */
-  code span.cn { color: #880000; } /* Constant */
-  code span.co { color: #779097; font-style: italic; } /* Comment */
-  code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
-  code span.do { color: #ba2121; font-style: italic; } /* Documentation */
-  code span.dt { color: #902000; } /* DataType */
-  code span.dv { color: #40a070; } /* DecVal */
-  code span.er { color: #ff0000; font-weight: bold; } /* Error */
-  code span.fl { color: #40a070; } /* Float */
-  code span.fu { color: #06287e; } /* Function */
-  code span.im { color: #008000; font-weight: bold; } /* Import */
-  code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
-  code span.kw { color: #00338a; font-weight: bold; } /* Keyword */
-  code span.op { color: #666666; } /* Operator */
-  code span.ot { color: #007020; } /* Other */
-  code span.pp { color: #bc7a00; } /* Preprocessor */
-  code span.sc { color: #4070a0; } /* SpecialChar */
-  code span.ss { color: #bb6688; } /* SpecialString */
-  code span.st { color: #4070a0; } /* String */
-  code span.va { color: #201f45; } /* Variable */
-  code span.vs { color: #4070a0; } /* VerbatimString */
-  code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-  .display.math{display: block; text-align: center; margin: 0.5rem auto;}
-  </style>
+html {font-family: Hoefler Text, Palatino, Georgia, serif;
+color: #1a1a1a;
+background-color: #fdfdfd;}
+body {margin: 0 auto;
+max-width: 40em;
+padding-left: 15px;
+padding-right: 15px;
+padding-top: 5px;
+padding-bottom: 5px;
+hyphens: auto;
+overflow-wrap: break-word;
+text-rendering: optimizeLegibility;
+font-kerning: normal;
+}
+@media (max-width: 800px) {body {font-size: 0.9em;
+padding: 1em;}
+h1 {font-size: 1.8em;}
+}
+@media print {body {background-color: transparent;
+color: black;
+font-size: 12pt;}
+p, h2, h3 {	orphans: 3;
+widows: 3;}
+h2, h3, h4 {	page-break-after: avoid;}
+}
+header {display: none;}
+kbd {margin: 0px 0.1em;
+padding: 0.1em 0.6em;
+border-radius: 3px;
+border: 1px solid rgb(204, 204, 204);
+color: rgb(51, 51, 51);
+line-height: 1.4;
+font-family: Menlo, monospace;
+font-size: 11px;
+display: inline-block;
+box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
+background-color: rgb(247, 247, 247);
+text-shadow: 0 1px 0 #fff;
+}
+kbd:hover {box-shadow: 0 1px 0 0.5px;}
+p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
+a {color: #1a1a1a;}
+a:visited {color: #1a1a1a;}
+img {max-width: 100%;}
+h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
+h5, h6 {font-size: 1em;
+font-style: italic;}
+h6 {font-weight: normal;}
+ol, ul {font-size: 18px;
+line-height: 1.2em;
+padding-left: 1.7em;
+margin-top: 1em;}
+li > ol, li > ul {margin-top: 0;}
+blockquote {margin: 1em 0 1em 1.7em;
+padding-left: 1em;
+border-left: 2px solid #e6e6e6;
+color: #606060;
+font-style: italic;}
+code {font-family: Fira Code, Menlo, Consolas, monospace;
+font-size: 14px;
+margin: 0;
+background-color: #F0F0F0;
+color:rgb(145, 16, 42);
+}
+pre {margin: 1em 0;
+overflow: auto;
+}
+pre code {padding: 0;
+overflow: visible;
+overflow-wrap: normal;
+background-color:transparent;
+color: black;
+}
+pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
+.sourceCode {background-color: transparent;
+overflow: visible;
+}
+hr {background-color: #1a1a1a;
+border: none;
+height: 1px;
+margin: 1em 0;
+}
+table {margin: 1em 0;
+border-collapse: collapse;
+width: 100%;
+overflow-x: auto;
+display: block;
+font-variant-numeric: lining-nums tabular-nums;
+}
+table caption {margin-bottom: 0.75em;}
+tbody {margin-top: 0.5em;
+border-top: 1px solid #1a1a1a;
+border-bottom: 1px solid #1a1a1a;
+}
+th {border-top: 1px solid #1a1a1a;
+padding: 0.25em 0.5em 0.25em 0.5em;
+}
+td {padding: 0.125em 0.5em 0.25em 0.5em;}
+header {margin-bottom: 4em;
+text-align: center;
+}
+#TOC li {list-style: none;}
+#TOC ul {padding-left: 1.3em;}
+#TOC > ul {padding-left: 0;}
+#TOC a:not(:hover) {text-decoration: none;}
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+pre > code.sourceCode { white-space: pre; position: relative;}
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 2em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; background-color: #F0F0F0;}
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap;}
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #0044a3; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #779097; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #00338a; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #201f45; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
 </head>
 <body>
 <nav id="TOC" role="doc-toc">
@@ -192,10 +188,11 @@
 Instructions</a>
 <ul>
 <li><a href="#requirements" id="toc-requirements">Requirements:</a></li>
-<li><a href="#using-the-git-repository"
-id="toc-using-the-git-repository">Using the Git repository</a></li>
+<li><a href="#using-the-git-repository" id="toc-using-the-git-repository">Using the Git repository</a></li>
 <li><a href="#using-the-zip-file" id="toc-using-the-zip-file">Using the
 ZIP file</a></li>
+<li><a href="#headless-ssh-testing-with-xvfb" id="toc-headless-ssh-testing-with-xvfb">Headless SSH testing with
+Xvfb</a></li>
 </ul></li>
 </ul>
 </nav>
@@ -204,31 +201,43 @@ ZIP file</a></li>
 <ul>
 <li>Latest Psychophysics Toolbox (V3.0.18+) — please ensure it is kept
 up-to-date. Also consider donating to PTB to ensure its future
-development: <a href="https://www.psychtoolbox.net/#future"
-class="uri">https://www.psychtoolbox.net/#future</a></li>
+development: <a href="https://www.psychtoolbox.net/#future" class="uri">https://www.psychtoolbox.net/#future</a></li>
 <li>MATLAB 2021a+ (we use property validation extensively so newer
 MATLABs R2025a+ are better for this). While I would love to support
 Octave, its <code>classdef</code> support is currently incomplete…</li>
 <li>Ubuntu V24.04+ strongly recommended, but also runs under Ubuntu
 V20.04, macOS and Windows 10+</li>
-<li>Java V21 – we use Java classes for communication via <a
-href="https://github.com/zeromq/jeromq">ZMQ</a> and for 2D physics
+<li>Java V21 – we use Java classes for communication via <a href="https://github.com/zeromq/jeromq">ZMQ</a> and for 2D physics
 animations in PTB, newer MATLAB’s do not bundle Java so download
 seperately.</li>
-<li>For Alyx, we use an S3-like store and use the <a
-href="https://github.com/minio/mc">minio-cli</a> to send data from
+<li>For Alyx, we use an S3-like store and use the <a href="https://github.com/minio/mc">minio-cli</a> to send data from
 MATLAB to the object store.</li>
 <li><a href="https://www.sr-support.com">Eyelink developer kit</a> for
 Eyelink eyetrackers. «Class = eyelinkManager»</li>
 <li><a href="https://github.com/dcnieho/Titta">Titta Toolbox</a> for
 Tobii Pro eyetrackers. «Class = tobiiManager»</li>
+<li><a href="https://github.com/labstreaminglayer/liblsl-Matlab">liblsl-Matlab</a>
+for LabStreamingLayer (LSL) outlets/inlets. Clone it as a sibling of
+opticka (e.g. <code>~/Code/liblsl-Matlab</code>) and run
+<code>build_mex</code>; <code>addOptickaToPath</code> adds its root and
+<code>bin/</code> folders automatically. «Class = LSLManager»</li>
+<li><a href="https://github.com/labstreaminglayer/App-LabRecorder/releases">LabRecorder</a>
+(<code>LabRecorderCLI</code> &gt;= 1.19, optional) for end-to-end XDF
+recording tests in <code>tests/LSLManagerLabRecorderTest.m</code>. Put
+<code>LabRecorderCLI</code> on the PATH or set
+<code>LABRECORDER_CLI</code> to spawn a throwaway recorder; to drive an
+existing GUI/CLI instance instead, enable RCS in LabRecorder
+(<code>RCSEnabled=1</code> in
+<code>~/.config/LabRecorder/LabRecorder.cfg</code>, ticked “Enable RCS”,
+default port 22345) and set <code>LABRECORDER_RCS_PORT</code> before
+running the tests; if that port is unreachable the suite warns and falls
+back to spawning <code>LabRecorderCLI</code> (skipping when no CLI is
+available). «Test tag = labrecorder»</li>
 <li><a href="https://www.palamedestoolbox.org">Palamedes Toolbox</a> to
 enable staircase behavioural task control.</li>
-<li><a
-href="https://labjack.com/support/software/installers/ljm">LJM</a> for
+<li><a href="https://labjack.com/support/software/installers/ljm">LJM</a> for
 LabJack T4 / T7 digital I/O devices. «Class = labJackT»</li>
-<li><a
-href="https://labjack.com/support/software/installers/exodriver">Exodriver</a>
+<li><a href="https://labjack.com/support/software/installers/exodriver">Exodriver</a>
 for LabJack U3/6 devices. «Class = labJack»</li>
 <li>For Arduino Uno / Seeduino Xiao, there is <strong>no need to install
 the official Arduino toolbox</strong>, this hardware is supported using
@@ -236,12 +245,10 @@ PTB’s IOPort built-in. «Class = arduinoManager»</li>
 </ul>
 <p>Opticka is tested and mostly used on 64bit Ubuntu 24.04 (in the lab)
 &amp; macOS 26.x (only development) under MATLAB 2026a. The older
-LabJack U3/U6 interface (<a
-href="https://github.com/iandol/opticka/blob/master/communication/labJack.m"><code>labJack.m</code></a>)
+LabJack U3/U6 interface (<a href="https://github.com/iandol/opticka/blob/master/communication/labJack.m"><code>labJack.m</code></a>)
 currently only works under Linux and macOS (Labjack uses a different
 interface on Linux/macOS vs. Windows). The newer LabJack T4/T7 interface
-(<a
-href="https://github.com/iandol/opticka/blob/master/communication/labJackT.m"><code>labJackT.m</code></a>)
+(<a href="https://github.com/iandol/opticka/blob/master/communication/labJackT.m"><code>labJackT.m</code></a>)
 does work cross-platform. Linux is <strong>by far the best OS</strong>
 according the PTB developer Mario Kleiner, and receives the majority of
 development work from him. It is <strong><em>strongly
@@ -276,8 +283,7 @@ changes:
 up-to-date by pulling from Github, but a ZIP install is a bit
 easier:</p>
 <ul>
-<li>Download the latest ZIP file: <a
-href="https://github.com/iandol/opticka/archive/refs/heads/master.zip">GitHub
+<li>Download the latest ZIP file: <a href="https://github.com/iandol/opticka/archive/refs/heads/master.zip">GitHub
 ZIP File</a></li>
 <li>Unzip the <strong>contents</strong> of the
 <code>opticka-master</code> folder in the zip to a new folder (I use
@@ -288,5 +294,21 @@ e.g. <code>~/Code/opticka/opticka.m</code> as a path.</li>
 </ul>
 <p>To keep up-to-date you should manually keep downloading and unzipping
 the newest versions…</p>
+<h2 id="headless-ssh-testing-with-xvfb">Headless SSH testing with
+Xvfb</h2>
+<p>PTB’s <code>Screen</code> function needs an X11 display even for many
+non-interactive startup and test paths. When MATLAB is launched over SSH
+without X11 forwarding or a local display, calls such as
+<code>Screen(&#39;Preference&#39;, ...)</code> can fail before tests start. On
+Linux, run MATLAB under <code>xvfb-run</code> to provide a virtual X
+server:</p>
+<pre class="shell"><code>xvfb-run -a -s &quot;-screen 0 1024x768x24&quot; matlab -batch &quot;addOptickaToPath; cd(optickaRoot); addpath(&#39;tests&#39;); runOptickaTests&quot;</code></pre>
+<p>For a single test file:</p>
+<pre class="shell"><code>xvfb-run -a -s &quot;-screen 0 1024x768x24&quot; matlab -batch &quot;addOptickaToPath; cd(optickaRoot); addpath(&#39;tests&#39;); results = runtests(&#39;tests/TaskSequenceTest.m&#39;); assertSuccess(results)&quot;</code></pre>
+<p>The repository also includes a convenience wrapper:</p>
+<pre class="shell"><code>tests/runOptickaTestsXvfb.sh
+tests/runOptickaTestsXvfb.sh &quot;addOptickaToPath; cd(optickaRoot); addpath(&#39;tests&#39;); results = runtests(&#39;tests/TaskSequenceTest.m&#39;); assertSuccess(results)&quot;</code></pre>
+<p>GitHub Actions uses the same principle by starting <code>Xvfb</code>
+and exporting <code>DISPLAY=:99</code> before MATLAB runs.</p>
 </body>
 </html>

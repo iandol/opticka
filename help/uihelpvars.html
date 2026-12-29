@@ -6,234 +6,219 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Independant Variables in Opticka</title>
   <style>
-  html {font-family: Hoefler Text, Palatino, Georgia, serif;
-    color: #1a1a1a;
-    background-color: #fdfdfd;}
-
-  body {margin: 0 auto;
-    max-width: 40em;
-    padding-left: 15px;
-    padding-right: 15px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-    hyphens: auto;
-    overflow-wrap: break-word;
-    text-rendering: optimizeLegibility;
-    font-kerning: normal;
-  }
-
-  @media (max-width: 800px) {body {font-size: 0.9em;
-    padding: 1em;}
-    h1 {font-size: 1.8em;}
-  }
-
-  @media print {body {background-color: transparent;
-    color: black;
-    font-size: 12pt;}
-    p, h2, h3 {	orphans: 3;
-    widows: 3;}
-    h2, h3, h4 {	page-break-after: avoid;}
-  }
-
-  header {display: none;}
-  kbd {margin: 0px 0.1em;
-    padding: 0.1em 0.6em;
-    border-radius: 3px;
-    border: 1px solid rgb(204, 204, 204);
-    color: rgb(51, 51, 51);
-    line-height: 1.4;
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    display: inline-block;
-    box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
-    background-color: rgb(247, 247, 247);
-    text-shadow: 0 1px 0 #fff;
-  }
-  kbd:hover {box-shadow: 0 1px 0 0.5px;}
-  p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
-  a {color: #1a1a1a;}
-  a:visited {color: #1a1a1a;}
-  img {max-width: 100%;}
-  h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
-  h5, h6 {font-size: 1em;
-  font-style: italic;}
-  h6 {font-weight: normal;}
-  ol, ul {font-size: 18px;
-    line-height: 1.2em;
-    padding-left: 1.7em;
-    margin-top: 1em;}
-  li > ol, li > ul {margin-top: 0;}
-  blockquote {margin: 1em 0 1em 1.7em;
-    padding-left: 1em;
-    border-left: 2px solid #e6e6e6;
-    color: #606060;
-    font-style: italic;}
-  code {font-family: Fira Code, Menlo, Consolas, monospace;
-    font-size: 14px;
-    margin: 0;
-    background-color: #F0F0F0;
-    color:rgb(145, 16, 42);
-  }
-  pre {margin: 1em 0;
-    overflow: auto;
-  }
-  pre code {padding: 0;
-    overflow: visible;
-    overflow-wrap: normal;
-    background-color:transparent;
-    color: black;
-  }
-  pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
-  .sourceCode {background-color: transparent;
-    overflow: visible;
-  }
-  hr {background-color: #1a1a1a;
-    border: none;
-    height: 1px;
-    margin: 1em 0;
-  }
-  table {margin: 1em 0;
-    border-collapse: collapse;
-    width: 100%;
-    overflow-x: auto;
-    display: block;
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-  table caption {margin-bottom: 0.75em;}
-  tbody {margin-top: 0.5em;
-    border-top: 1px solid #1a1a1a;
-    border-bottom: 1px solid #1a1a1a;
-  }
-  th {border-top: 1px solid #1a1a1a;
-    padding: 0.25em 0.5em 0.25em 0.5em;
-  }
-  td {padding: 0.125em 0.5em 0.25em 0.5em;}
-  header {margin-bottom: 4em;
-    text-align: center;
-  }
-  #TOC li {list-style: none;}
-  #TOC ul {padding-left: 1.3em;}
-  #TOC > ul {padding-left: 0;}
-  #TOC a:not(:hover) {text-decoration: none;}
-  code{white-space: pre-wrap;}
-  span.smallcaps{font-variant: small-caps;}
-  span.underline{text-decoration: underline;}
-  div.column{display: inline-block; vertical-align: top; width: 50%;}
-  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
-  ul.task-list{list-style: none;}
-  pre > code.sourceCode { white-space: pre; position: relative;}
-  pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-  pre > code.sourceCode > span:empty { height: 1.2em; }
-  .sourceCode { overflow: visible; }
-  code.sourceCode > span { color: inherit; text-decoration: inherit; }
-  div.sourceCode { margin: 2em 0; }
-  pre.sourceCode { margin: 0; }
-  @media screen {
-  div.sourceCode { overflow: auto; background-color: #F0F0F0;}
-  }
-  @media print {
-  pre > code.sourceCode { white-space: pre-wrap;}
-  pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-  }
-  pre.numberSource code
-    { counter-reset: source-line 0; }
-  pre.numberSource code > span
-    { position: relative; left: -4em; counter-increment: source-line; }
-  pre.numberSource code > span > a:first-child::before
-    { content: counter(source-line);
-      position: relative; left: -1em; text-align: right; vertical-align: baseline;
-      border: none; display: inline-block;
-      -webkit-touch-callout: none; -webkit-user-select: none;
-      -khtml-user-select: none; -moz-user-select: none;
-      -ms-user-select: none; user-select: none;
-      padding: 0 4px; width: 4em;
-      color: #aaaaaa;
-    }
-  pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
-  @media screen {
-  pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
-  }
-  code span.al { color: #ff0000; font-weight: bold; } /* Alert */
-  code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
-  code span.at { color: #7d9029; } /* Attribute */
-  code span.bn { color: #40a070; } /* BaseN */
-  code span.bu { color: #008000; } /* BuiltIn */
-  code span.cf { color: #0044a3; font-weight: bold; } /* ControlFlow */
-  code span.ch { color: #4070a0; } /* Char */
-  code span.cn { color: #880000; } /* Constant */
-  code span.co { color: #779097; font-style: italic; } /* Comment */
-  code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
-  code span.do { color: #ba2121; font-style: italic; } /* Documentation */
-  code span.dt { color: #902000; } /* DataType */
-  code span.dv { color: #40a070; } /* DecVal */
-  code span.er { color: #ff0000; font-weight: bold; } /* Error */
-  code span.fl { color: #40a070; } /* Float */
-  code span.fu { color: #06287e; } /* Function */
-  code span.im { color: #008000; font-weight: bold; } /* Import */
-  code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
-  code span.kw { color: #00338a; font-weight: bold; } /* Keyword */
-  code span.op { color: #666666; } /* Operator */
-  code span.ot { color: #007020; } /* Other */
-  code span.pp { color: #bc7a00; } /* Preprocessor */
-  code span.sc { color: #4070a0; } /* SpecialChar */
-  code span.ss { color: #bb6688; } /* SpecialString */
-  code span.st { color: #4070a0; } /* String */
-  code span.va { color: #201f45; } /* Variable */
-  code span.vs { color: #4070a0; } /* VerbatimString */
-  code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-  .display.math{display: block; text-align: center; margin: 0.5rem auto;}
-  </style>
+html {font-family: Hoefler Text, Palatino, Georgia, serif;
+color: #1a1a1a;
+background-color: #fdfdfd;}
+body {margin: 0 auto;
+max-width: 40em;
+padding-left: 15px;
+padding-right: 15px;
+padding-top: 5px;
+padding-bottom: 5px;
+hyphens: auto;
+overflow-wrap: break-word;
+text-rendering: optimizeLegibility;
+font-kerning: normal;
+}
+@media (max-width: 800px) {body {font-size: 0.9em;
+padding: 1em;}
+h1 {font-size: 1.8em;}
+}
+@media print {body {background-color: transparent;
+color: black;
+font-size: 12pt;}
+p, h2, h3 {	orphans: 3;
+widows: 3;}
+h2, h3, h4 {	page-break-after: avoid;}
+}
+header {display: none;}
+kbd {margin: 0px 0.1em;
+padding: 0.1em 0.6em;
+border-radius: 3px;
+border: 1px solid rgb(204, 204, 204);
+color: rgb(51, 51, 51);
+line-height: 1.4;
+font-family: Menlo, monospace;
+font-size: 11px;
+display: inline-block;
+box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
+background-color: rgb(247, 247, 247);
+text-shadow: 0 1px 0 #fff;
+}
+kbd:hover {box-shadow: 0 1px 0 0.5px;}
+p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
+a {color: #1a1a1a;}
+a:visited {color: #1a1a1a;}
+img {max-width: 100%;}
+h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
+h5, h6 {font-size: 1em;
+font-style: italic;}
+h6 {font-weight: normal;}
+ol, ul {font-size: 18px;
+line-height: 1.2em;
+padding-left: 1.7em;
+margin-top: 1em;}
+li > ol, li > ul {margin-top: 0;}
+blockquote {margin: 1em 0 1em 1.7em;
+padding-left: 1em;
+border-left: 2px solid #e6e6e6;
+color: #606060;
+font-style: italic;}
+code {font-family: Fira Code, Menlo, Consolas, monospace;
+font-size: 14px;
+margin: 0;
+background-color: #F0F0F0;
+color:rgb(145, 16, 42);
+}
+pre {margin: 1em 0;
+overflow: auto;
+}
+pre code {padding: 0;
+overflow: visible;
+overflow-wrap: normal;
+background-color:transparent;
+color: black;
+}
+pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
+.sourceCode {background-color: transparent;
+overflow: visible;
+}
+hr {background-color: #1a1a1a;
+border: none;
+height: 1px;
+margin: 1em 0;
+}
+table {margin: 1em 0;
+border-collapse: collapse;
+width: 100%;
+overflow-x: auto;
+display: block;
+font-variant-numeric: lining-nums tabular-nums;
+}
+table caption {margin-bottom: 0.75em;}
+tbody {margin-top: 0.5em;
+border-top: 1px solid #1a1a1a;
+border-bottom: 1px solid #1a1a1a;
+}
+th {border-top: 1px solid #1a1a1a;
+padding: 0.25em 0.5em 0.25em 0.5em;
+}
+td {padding: 0.125em 0.5em 0.25em 0.5em;}
+header {margin-bottom: 4em;
+text-align: center;
+}
+#TOC li {list-style: none;}
+#TOC ul {padding-left: 1.3em;}
+#TOC > ul {padding-left: 0;}
+#TOC a:not(:hover) {text-decoration: none;}
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+pre > code.sourceCode { white-space: pre; position: relative;}
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 2em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; background-color: #F0F0F0;}
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap;}
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #0044a3; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #779097; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #00338a; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #201f45; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
 </head>
 <body>
 <nav id="TOC" role="doc-toc">
 <h2 id="toc-title">Contents</h2>
 <ul>
-<li><a href="#configuring-variables"
-id="toc-configuring-variables">Configuring Variables</a>
+<li><a href="#configuring-variables" id="toc-configuring-variables">Configuring Variables</a>
 <ul>
 <li><a href="#nvar-structure" id="toc-nvar-structure">nVar Structure</a>
 <ul>
 <li><a href="#value-types" id="toc-value-types">Value types</a></li>
 </ul></li>
 </ul></li>
-<li><a href="#block-and-trial-level-independent-factors"
-id="toc-block-and-trial-level-independent-factors">Block and Trial level
+<li><a href="#block-and-trial-level-independent-factors" id="toc-block-and-trial-level-independent-factors">Block and Trial level
 independent factors</a>
 <ul>
-<li><a href="#using-trialblock-factors-in-state-files"
-id="toc-using-trialblock-factors-in-state-files">Using trial/block
+<li><a href="#using-trialblock-factors-in-state-files" id="toc-using-trialblock-factors-in-state-files">Using trial/block
 factors in state files</a></li>
 </ul></li>
-<li><a href="#staircase-procedures"
-id="toc-staircase-procedures">Staircase Procedures</a></li>
+<li><a href="#staircase-procedures" id="toc-staircase-procedures">Staircase Procedures</a></li>
 <li><a href="#variable-modifiers" id="toc-variable-modifiers">Variable
 modifiers</a>
 <ul>
-<li><a href="#modifier-summary-table"
-id="toc-modifier-summary-table">Modifier summary table</a></li>
+<li><a href="#modifier-summary-table" id="toc-modifier-summary-table">Modifier summary table</a></li>
 </ul></li>
-<li><a href="#stimulustable-vs.-nvar"
-id="toc-stimulustable-vs.-nvar">stimulusTable vs. nVar</a>
+<li><a href="#stimulustable-vs.-nvar" id="toc-stimulustable-vs.-nvar">stimulusTable vs. nVar</a>
 <ul>
 <li><a href="#nvar-task-variables" id="toc-nvar-task-variables">nVar
 (task variables)</a></li>
-<li><a href="#stimulustable-non-task-randomisation"
-id="toc-stimulustable-non-task-randomisation">stimulusTable (non-task
+<li><a href="#stimulustable-non-task-randomisation" id="toc-stimulustable-non-task-randomisation">stimulusTable (non-task
 randomisation)</a></li>
 </ul></li>
-<li><a href="#controltable-arrow-key-adjustment"
-id="toc-controltable-arrow-key-adjustment">controlTable (Arrow-Key
+<li><a href="#controltable-arrow-key-adjustment" id="toc-controltable-arrow-key-adjustment">controlTable (Arrow-Key
 Adjustment)</a></li>
 <li><a href="#stimulussets" id="toc-stimulussets">stimulusSets</a>
 <ul>
-<li><a href="#log-or-linear-interpolation-buttons"
-id="toc-log-or-linear-interpolation-buttons">Log or Linear interpolation
+<li><a href="#log-or-linear-interpolation-buttons" id="toc-log-or-linear-interpolation-buttons">Log or Linear interpolation
 buttons</a></li>
-<li><a href="#equidistant-points-button"
-id="toc-equidistant-points-button">Equidistant Points button</a></li>
+<li><a href="#equidistant-points-button" id="toc-equidistant-points-button">Equidistant Points button</a></li>
 </ul></li>
-<li><a href="#randomisation-algorithms"
-id="toc-randomisation-algorithms">Randomisation Algorithms</a></li>
+<li><a href="#randomisation-algorithms" id="toc-randomisation-algorithms">Randomisation Algorithms</a></li>
 </ul>
 </nav>
 <h1 id="configuring-variables">Configuring Variables</h1>
@@ -263,8 +248,8 @@ fields:</p>
 <tbody>
 <tr>
 <td><code>.name</code></td>
-<td>The stimulus property name (e.g. <code>'angle'</code>,
-<code>'size'</code>, <code>'sf'</code>)</td>
+<td>The stimulus property name (e.g. <code>&#39;angle&#39;</code>,
+<code>&#39;size&#39;</code>, <code>&#39;sf&#39;</code>)</td>
 </tr>
 <tr>
 <td><code>.values</code></td>
@@ -278,8 +263,7 @@ apply this variable to</td>
 </tr>
 <tr>
 <td><code>.modifier</code></td>
-<td>[optional] modifier string applied to other stimuli (see <a
-href="uihelpvars.html">Variables</a>)</td>
+<td>[optional] modifier string applied to other stimuli (see <a href="uihelpvars.html">Variables</a>)</td>
 </tr>
 </tbody>
 </table>
@@ -427,13 +411,13 @@ action.</p>
 independent factors</h1>
 <p>You can set [Block Values] and [Trial Values] in the UI and assign
 probabilities. These are assigned independently of any variables. So for
-example setting trial values: <code>{'a','b'}</code> trial
+example setting trial values: <code>{&#39;a&#39;,&#39;b&#39;}</code> trial
 probabilities: <code>{0.3 0.7}</code> would randomly assign either
 <code>a</code> or <code>b</code> in a 30:70 probability to each trial.
 Block factors have the same assignation, but applies over the blocks. So
 for example say we have a variable with two values (-10 or +10 degrees)
 and 5 repeat blocks. The trials are randomised. Separately we assign
-<code>{'a','b'}</code> to trials and <code>{'x','y'}</code> to get an
+<code>{&#39;a&#39;,&#39;b&#39;}</code> to trials and <code>{&#39;x&#39;,&#39;y&#39;}</code> to get an
 experiment table of 5 blocks that may look like this:</p>
 <table>
 <thead>
@@ -511,24 +495,21 @@ experiment table of 5 blocks that may look like this:</p>
 factors in state files</h3>
 <p>Trial and block factors can drive state machine behaviour. For
 example, to randomly interleave stimulus and catch trials:</p>
-<div class="sourceCode" id="cb1"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">values</span> <span class="op">=</span> {<span class="ss">&#39;stimulus&#39;</span><span class="op">,</span> <span class="ss">&#39;catch&#39;</span>}<span class="op">;</span></span>
+<div class="sourceCode" id="cb1"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">values</span> <span class="op">=</span> {<span class="ss">&#39;stimulus&#39;</span><span class="op">,</span> <span class="ss">&#39;catch&#39;</span>}<span class="op">;</span></span>
 <span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">probability</span> <span class="op">=</span> [<span class="fl">0.8</span> <span class="fl">0.2</span>]<span class="op">;</span></span></code></pre></div>
-<p>Then use <code>@()updateNextState(me, 'trial')</code> in the
+<p>Then use <code>@()updateNextState(me, &#39;trial&#39;)</code> in the
 transition function to set the next state based on the current trial’s
 factor value.</p>
 <p>Trial- and Block-factors can be used to drive state machine functions
 if you need it (<code>Saccadic_Doublestep.mat</code> is an example
 protocol).</p>
 <p>Here is a second example:</p>
-<div class="sourceCode" id="cb2"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">blockVar</span>.<span class="va">values</span><span class="op">=</span>{<span class="ss">&#39;A&#39;</span><span class="op">,</span><span class="ss">&#39;B&#39;</span>}<span class="op">;</span></span>
+<div class="sourceCode" id="cb2"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">blockVar</span>.<span class="va">values</span><span class="op">=</span>{<span class="ss">&#39;A&#39;</span><span class="op">,</span><span class="ss">&#39;B&#39;</span>}<span class="op">;</span></span>
 <span id="cb2-2"><a href="#cb2-2" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">blockVar</span>.<span class="va">probability</span> <span class="op">=</span> [<span class="fl">0.6</span> <span class="fl">0.4</span>]<span class="op">;</span></span></code></pre></div>
 <p>For each block we assign either <code>A</code> or <code>B</code> with
 a 60:40% probability. Trial-level factors are specified in the same way,
 but for each trial independently of the blocks.</p>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">values</span><span class="op">=</span>{<span class="ss">&#39;Y&#39;</span><span class="op">,</span><span class="ss">&#39;Z&#39;</span>}<span class="op">;</span></span>
+<div class="sourceCode" id="cb3"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">values</span><span class="op">=</span>{<span class="ss">&#39;Y&#39;</span><span class="op">,</span><span class="ss">&#39;Z&#39;</span>}<span class="op">;</span></span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">probability</span> <span class="op">=</span> [<span class="fl">0.5</span> <span class="fl">0.5</span>]<span class="op">;</span></span></code></pre></div>
 <table>
 <thead>
@@ -660,8 +641,7 @@ threshold) based on the subject’s performance. The staircase is
 configured in the task sequence and accessed via
 <code>task.staircase</code>.</p>
 <p>Example usage in a <code>userFunctions.m</code>:</p>
-<div class="sourceCode" id="cb4"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">function</span> <span class="va">setDelayTimeWithStaircase</span>(<span class="va">me</span><span class="op">,</span> <span class="va">stim</span><span class="op">,</span> <span class="va">duration</span>)</span>
+<div class="sourceCode" id="cb4"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="kw">function</span> <span class="va">setDelayTimeWithStaircase</span>(<span class="va">me</span><span class="op">,</span> <span class="va">stim</span><span class="op">,</span> <span class="va">duration</span>)</span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a>    <span class="co">% use the staircase to adjust a delay time</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a>    <span class="va">me</span>.<span class="va">stims</span>{<span class="va">stim</span>}.<span class="va">delayTime</span> <span class="op">=</span> <span class="va">duration</span><span class="op">;</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="kw">end</span></span></code></pre></div>
@@ -680,7 +660,7 @@ has the modifier 90 applied, so for example if stimulus 1 =
 <code>-90°</code> then stimulus 2 = <code>-90° + 90° = 0°</code>.</p>
 <p>Modifiers can also be string commands:</p>
 <ol type="1">
-<li><code>2; 'shift(2)'</code> - shift +2 places in the Value list. For
+<li><code>2; &#39;shift(2)&#39;</code> - shift +2 places in the Value list. For
 example say for stimulus 1
 <code>Values = [-90 -45 0 45 90 135 180]</code> and for this trial the
 fourth value <code>45</code> is randomly selected. For stimulus 2 we
@@ -690,22 +670,22 @@ selected for stimulus 1 then second value <code>-45</code> would be
 selected for stimulus 2), and you can use negative values
 (<code>-1</code> would select the third place <code>0</code> for
 example).</li>
-<li><code>2; 'invert'</code> — take the current value and invert it, so
+<li><code>2; &#39;invert&#39;</code> — take the current value and invert it, so
 if the current value is <code>+10°</code> then invert will make stimulus
 2 <code>-10°</code>.</li>
-<li><code>2; 'xvar(10, 0.5)'</code> — For <code>xyPosition</code>
+<li><code>2; &#39;xvar(10, 0.5)&#39;</code> — For <code>xyPosition</code>
 variables you can add a variable x position. In this case whatever the X
 position is, <code>xvar(10)</code> will add or subtract (50%
 probability) 10°. So for example if X position is <code>0°</code> then
 the modifier could result in <code>+10°</code> or <code>-10°</code> with
 a 50% probability. Change <code>0.5</code> to change the
 probability.</li>
-<li><code>2; 'yvar(10, 0.5)'</code> — Same as <code>xvar</code> but for
+<li><code>2; &#39;yvar(10, 0.5)&#39;</code> — Same as <code>xvar</code> but for
 Y axis.</li>
-<li><code>2; 'xoffset(5)'</code> — For <code>xyPosition</code> add a
+<li><code>2; &#39;xoffset(5)&#39;</code> — For <code>xyPosition</code> add a
 fixed X position offset, so in this case add 5° to whatever value the X
 axis position is.</li>
-<li><code>2; 'yoffset(5)'</code> — For <code>xyPosition</code> add a
+<li><code>2; &#39;yoffset(5)&#39;</code> — For <code>xyPosition</code> add a
 fixed Y position offset, so in this case add 5° for stimulus 2 to
 whatever value the Y axis position is of stimulus 1.</li>
 </ol>
@@ -731,34 +711,34 @@ whatever value the Y axis position is of stimulus 1.</li>
 </tr>
 <tr>
 <td>Shift</td>
-<td><code>2; 'shift(N)'</code></td>
+<td><code>2; &#39;shift(N)&#39;</code></td>
 <td>Move N places in the value list (wraps)</td>
 </tr>
 <tr>
 <td>Invert</td>
-<td><code>2; 'invert'</code></td>
+<td><code>2; &#39;invert&#39;</code></td>
 <td>Negate the current value</td>
 </tr>
 <tr>
 <td>X variable</td>
-<td><code>2; 'xvar(d, p)'</code></td>
+<td><code>2; &#39;xvar(d, p)&#39;</code></td>
 <td>Add/subtract <code>d</code> on X axis with probability
 <code>p</code></td>
 </tr>
 <tr>
 <td>Y variable</td>
-<td><code>2; 'yvar(d, p)'</code></td>
+<td><code>2; &#39;yvar(d, p)&#39;</code></td>
 <td>Add/subtract <code>d</code> on Y axis with probability
 <code>p</code></td>
 </tr>
 <tr>
 <td>X offset</td>
-<td><code>2; 'xoffset(d)'</code></td>
+<td><code>2; &#39;xoffset(d)&#39;</code></td>
 <td>Add fixed <code>d</code> on X axis</td>
 </tr>
 <tr>
 <td>Y offset</td>
-<td><code>2; 'yoffset(d)'</code></td>
+<td><code>2; &#39;yoffset(d)&#39;</code></td>
 <td>Add fixed <code>d</code> on Y axis</td>
 </tr>
 </tbody>
@@ -789,8 +769,7 @@ call <code>@()randomise(stims)</code> in the exit function (before
 <p>Example from Chen et al., 2020 Science — the Saccade-to-Phosphene
 task randomises target size and colour, but these are not task
 variables:</p>
-<div class="sourceCode" id="cb5"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">stimulusTable</span> <span class="op">=</span> { <span class="op">...</span></span>
+<div class="sourceCode" id="cb5"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">stimulusTable</span> <span class="op">=</span> { <span class="op">...</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;sizeOut&#39;</span><span class="op">,</span>  {[<span class="fl">1</span>]<span class="op">,</span> [<span class="fl">2</span>]<span class="op">,</span> [<span class="fl">3</span>]<span class="op">,</span> [<span class="fl">4</span>]}<span class="op">;</span> <span class="op">...</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;colourOut&#39;</span><span class="op">,</span> {[<span class="fl">1</span> <span class="fl">0</span> <span class="fl">0</span> <span class="fl">1</span>]<span class="op">,</span> [<span class="fl">0</span> <span class="fl">1</span> <span class="fl">0</span> <span class="fl">1</span>]<span class="op">,</span> [<span class="fl">0</span> <span class="fl">0</span> <span class="fl">1</span> <span class="fl">1</span>]} <span class="op">...</span></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a>}<span class="op">;</span></span>
@@ -800,8 +779,7 @@ Adjustment)</h1>
 <p>The <code>controlTable</code> allows live adjustment of stimulus
 properties using arrow keys during the experiment. This is useful for
 fine-tuning parameters during testing or training.</p>
-<div class="sourceCode" id="cb6"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">controlTable</span> <span class="op">=</span> { <span class="op">...</span></span>
+<div class="sourceCode" id="cb6"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">controlTable</span> <span class="op">=</span> { <span class="op">...</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;sizeOut&#39;</span><span class="op">,</span>  <span class="fl">1</span><span class="op">,</span>  <span class="fl">0.5</span><span class="op">;</span> <span class="op">...</span>   <span class="co">% up/down by 0.5 degrees</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;sfOut&#39;</span><span class="op">,</span>    <span class="fl">2</span><span class="op">,</span>  <span class="fl">0.1</span><span class="op">;</span> <span class="op">...</span>   <span class="co">% up/down by 0.1 c/deg</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;contrastOut&#39;</span><span class="op">,</span> <span class="fl">1</span><span class="op">,</span> <span class="fl">0.1</span> <span class="op">...</span>  <span class="co">% up/down by 0.1</span></span>
@@ -814,16 +792,14 @@ mode.</p>
 <h1 id="stimulussets">stimulusSets</h1>
 <p><code>stimulusSets</code> defines pre-configured groups of stimuli
 that can be shown together using <code>showSet(stims, N)</code>:</p>
-<div class="sourceCode" id="cb7"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">stimulusSets</span> <span class="op">=</span> { <span class="op">...</span></span>
+<div class="sourceCode" id="cb7"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">stimulusSets</span> <span class="op">=</span> { <span class="op">...</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>    <span class="fl">2</span><span class="op">,</span> <span class="op">...</span>          <span class="co">% set 1: show only stimulus 2 (fixation)</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a>    [<span class="fl">1</span> <span class="fl">2</span>]<span class="op">,</span> <span class="op">...</span>      <span class="co">% set 2: show stimuli 1 &amp; 2</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a>    [<span class="fl">1</span> <span class="fl">2</span> <span class="fl">3</span>] <span class="op">...</span>     <span class="co">% set 3: show all stimuli</span></span>
 <span id="cb7-5"><a href="#cb7-5" aria-hidden="true" tabindex="-1"></a>}<span class="op">;</span></span>
 <span id="cb7-6"><a href="#cb7-6" aria-hidden="true" tabindex="-1"></a><span class="va">stims</span>.<span class="va">setChoice</span> <span class="op">=</span> <span class="fl">1</span><span class="op">;</span>  <span class="co">% default set</span></span></code></pre></div>
 <p>Then in the state file:</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="op">@</span>()<span class="va">showSet</span>(<span class="va">stims</span><span class="op">,</span> <span class="fl">2</span>)  <span class="co">% show stimuli 1 &amp; 2</span></span>
+<div class="sourceCode" id="cb8"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="op">@</span>()<span class="va">showSet</span>(<span class="va">stims</span><span class="op">,</span> <span class="fl">2</span>)  <span class="co">% show stimuli 1 &amp; 2</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a><span class="op">@</span>()<span class="va">showSet</span>(<span class="va">stims</span><span class="op">,</span> <span class="fl">3</span>)  <span class="co">% show all stimuli</span></span></code></pre></div>
 <p>This is particularly useful in protocols like DMTS where different
 stimulus subsets are shown at different phases of the trial.</p>
@@ -857,23 +833,23 @@ Algorithm</strong> dropdown in the GUI. Available options include:</p>
 </thead>
 <tbody>
 <tr>
-<td><code>'twister'</code></td>
+<td><code>&#39;twister&#39;</code></td>
 <td>Mersenne Twister (default, recommended)</td>
 </tr>
 <tr>
-<td><code>'simdTwister'</code></td>
+<td><code>&#39;simdTwister&#39;</code></td>
 <td>SIMD-oriented Fast Mersenne Twister</td>
 </tr>
 <tr>
-<td><code>'combRecursive'</code></td>
+<td><code>&#39;combRecursive&#39;</code></td>
 <td>Combined Multiple Recursive</td>
 </tr>
 <tr>
-<td><code>'multCombRecursive'</code></td>
+<td><code>&#39;multCombRecursive&#39;</code></td>
 <td>Multiplicative Combined Recursive</td>
 </tr>
 <tr>
-<td><code>'v5normal'</code></td>
+<td><code>&#39;v5normal&#39;</code></td>
 <td>Legacy MATLAB 5.0 normal generator</td>
 </tr>
 </tbody>

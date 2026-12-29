@@ -6,218 +6,207 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=yes" />
   <title>Controlling Behavioural Tasks using State Machines</title>
   <style>
-  html {font-family: Hoefler Text, Palatino, Georgia, serif;
-    color: #1a1a1a;
-    background-color: #fdfdfd;}
-
-  body {margin: 0 auto;
-    max-width: 40em;
-    padding-left: 15px;
-    padding-right: 15px;
-    padding-top: 5px;
-    padding-bottom: 5px;
-    hyphens: auto;
-    overflow-wrap: break-word;
-    text-rendering: optimizeLegibility;
-    font-kerning: normal;
-  }
-
-  @media (max-width: 800px) {body {font-size: 0.9em;
-    padding: 1em;}
-    h1 {font-size: 1.8em;}
-  }
-
-  @media print {body {background-color: transparent;
-    color: black;
-    font-size: 12pt;}
-    p, h2, h3 {	orphans: 3;
-    widows: 3;}
-    h2, h3, h4 {	page-break-after: avoid;}
-  }
-
-  header {display: none;}
-  kbd {margin: 0px 0.1em;
-    padding: 0.1em 0.6em;
-    border-radius: 3px;
-    border: 1px solid rgb(204, 204, 204);
-    color: rgb(51, 51, 51);
-    line-height: 1.4;
-    font-family: Menlo, monospace;
-    font-size: 11px;
-    display: inline-block;
-    box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
-    background-color: rgb(247, 247, 247);
-    text-shadow: 0 1px 0 #fff;
-  }
-  kbd:hover {box-shadow: 0 1px 0 0.5px;}
-  p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
-  a {color: #1a1a1a;}
-  a:visited {color: #1a1a1a;}
-  img {max-width: 100%;}
-  h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
-  h5, h6 {font-size: 1em;
-  font-style: italic;}
-  h6 {font-weight: normal;}
-  ol, ul {font-size: 18px;
-    line-height: 1.2em;
-    padding-left: 1.7em;
-    margin-top: 1em;}
-  li > ol, li > ul {margin-top: 0;}
-  blockquote {margin: 1em 0 1em 1.7em;
-    padding-left: 1em;
-    border-left: 2px solid #e6e6e6;
-    color: #606060;
-    font-style: italic;}
-  code {font-family: Fira Code, Menlo, Consolas, monospace;
-    font-size: 14px;
-    margin: 0;
-    background-color: #F0F0F0;
-    color:rgb(145, 16, 42);
-  }
-  pre {margin: 1em 0;
-    overflow: auto;
-  }
-  pre code {padding: 0;
-    overflow: visible;
-    overflow-wrap: normal;
-    background-color:transparent;
-    color: black;
-  }
-  pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
-  .sourceCode {background-color: transparent;
-    overflow: visible;
-  }
-  hr {background-color: #1a1a1a;
-    border: none;
-    height: 1px;
-    margin: 1em 0;
-  }
-  table {margin: 1em 0;
-    border-collapse: collapse;
-    width: 100%;
-    overflow-x: auto;
-    display: block;
-    font-variant-numeric: lining-nums tabular-nums;
-  }
-  table caption {margin-bottom: 0.75em;}
-  tbody {margin-top: 0.5em;
-    border-top: 1px solid #1a1a1a;
-    border-bottom: 1px solid #1a1a1a;
-  }
-  th {border-top: 1px solid #1a1a1a;
-    padding: 0.25em 0.5em 0.25em 0.5em;
-  }
-  td {padding: 0.125em 0.5em 0.25em 0.5em;}
-  header {margin-bottom: 4em;
-    text-align: center;
-  }
-  #TOC li {list-style: none;}
-  #TOC ul {padding-left: 1.3em;}
-  #TOC > ul {padding-left: 0;}
-  #TOC a:not(:hover) {text-decoration: none;}
-  code{white-space: pre-wrap;}
-  span.smallcaps{font-variant: small-caps;}
-  span.underline{text-decoration: underline;}
-  div.column{display: inline-block; vertical-align: top; width: 50%;}
-  div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
-  ul.task-list{list-style: none;}
-  pre > code.sourceCode { white-space: pre; position: relative;}
-  pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
-  pre > code.sourceCode > span:empty { height: 1.2em; }
-  .sourceCode { overflow: visible; }
-  code.sourceCode > span { color: inherit; text-decoration: inherit; }
-  div.sourceCode { margin: 2em 0; }
-  pre.sourceCode { margin: 0; }
-  @media screen {
-  div.sourceCode { overflow: auto; background-color: #F0F0F0;}
-  }
-  @media print {
-  pre > code.sourceCode { white-space: pre-wrap;}
-  pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
-  }
-  pre.numberSource code
-    { counter-reset: source-line 0; }
-  pre.numberSource code > span
-    { position: relative; left: -4em; counter-increment: source-line; }
-  pre.numberSource code > span > a:first-child::before
-    { content: counter(source-line);
-      position: relative; left: -1em; text-align: right; vertical-align: baseline;
-      border: none; display: inline-block;
-      -webkit-touch-callout: none; -webkit-user-select: none;
-      -khtml-user-select: none; -moz-user-select: none;
-      -ms-user-select: none; user-select: none;
-      padding: 0 4px; width: 4em;
-      color: #aaaaaa;
-    }
-  pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa;  padding-left: 4px; }
-  @media screen {
-  pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
-  }
-  code span.al { color: #ff0000; font-weight: bold; } /* Alert */
-  code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } /* Annotation */
-  code span.at { color: #7d9029; } /* Attribute */
-  code span.bn { color: #40a070; } /* BaseN */
-  code span.bu { color: #008000; } /* BuiltIn */
-  code span.cf { color: #0044a3; font-weight: bold; } /* ControlFlow */
-  code span.ch { color: #4070a0; } /* Char */
-  code span.cn { color: #880000; } /* Constant */
-  code span.co { color: #779097; font-style: italic; } /* Comment */
-  code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } /* CommentVar */
-  code span.do { color: #ba2121; font-style: italic; } /* Documentation */
-  code span.dt { color: #902000; } /* DataType */
-  code span.dv { color: #40a070; } /* DecVal */
-  code span.er { color: #ff0000; font-weight: bold; } /* Error */
-  code span.fl { color: #40a070; } /* Float */
-  code span.fu { color: #06287e; } /* Function */
-  code span.im { color: #008000; font-weight: bold; } /* Import */
-  code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } /* Information */
-  code span.kw { color: #00338a; font-weight: bold; } /* Keyword */
-  code span.op { color: #666666; } /* Operator */
-  code span.ot { color: #007020; } /* Other */
-  code span.pp { color: #bc7a00; } /* Preprocessor */
-  code span.sc { color: #4070a0; } /* SpecialChar */
-  code span.ss { color: #bb6688; } /* SpecialString */
-  code span.st { color: #4070a0; } /* String */
-  code span.va { color: #201f45; } /* Variable */
-  code span.vs { color: #4070a0; } /* VerbatimString */
-  code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
-  .display.math{display: block; text-align: center; margin: 0.5rem auto;}
-  </style>
+html {font-family: Hoefler Text, Palatino, Georgia, serif;
+color: #1a1a1a;
+background-color: #fdfdfd;}
+body {margin: 0 auto;
+max-width: 40em;
+padding-left: 15px;
+padding-right: 15px;
+padding-top: 5px;
+padding-bottom: 5px;
+hyphens: auto;
+overflow-wrap: break-word;
+text-rendering: optimizeLegibility;
+font-kerning: normal;
+}
+@media (max-width: 800px) {body {font-size: 0.9em;
+padding: 1em;}
+h1 {font-size: 1.8em;}
+}
+@media print {body {background-color: transparent;
+color: black;
+font-size: 12pt;}
+p, h2, h3 {	orphans: 3;
+widows: 3;}
+h2, h3, h4 {	page-break-after: avoid;}
+}
+header {display: none;}
+kbd {margin: 0px 0.1em;
+padding: 0.1em 0.6em;
+border-radius: 3px;
+border: 1px solid rgb(204, 204, 204);
+color: rgb(51, 51, 51);
+line-height: 1.4;
+font-family: Menlo, monospace;
+font-size: 11px;
+display: inline-block;
+box-shadow: 0px 1px 0px rgba(0,0,0,0.3);
+background-color: rgb(247, 247, 247);
+text-shadow: 0 1px 0 #fff;
+}
+kbd:hover {box-shadow: 0 1px 0 0.5px;}
+p {font-size: 18px;margin: 0.8em 0;line-height: 1.5;}
+a {color: #1a1a1a;}
+a:visited {color: #1a1a1a;}
+img {max-width: 100%;}
+h1, h2, h3, h4, h5, h6 {margin-top: 1.4em;}
+h5, h6 {font-size: 1em;
+font-style: italic;}
+h6 {font-weight: normal;}
+ol, ul {font-size: 18px;
+line-height: 1.2em;
+padding-left: 1.7em;
+margin-top: 1em;}
+li > ol, li > ul {margin-top: 0;}
+blockquote {margin: 1em 0 1em 1.7em;
+padding-left: 1em;
+border-left: 2px solid #e6e6e6;
+color: #606060;
+font-style: italic;}
+code {font-family: Fira Code, Menlo, Consolas, monospace;
+font-size: 14px;
+margin: 0;
+background-color: #F0F0F0;
+color:rgb(145, 16, 42);
+}
+pre {margin: 1em 0;
+overflow: auto;
+}
+pre code {padding: 0;
+overflow: visible;
+overflow-wrap: normal;
+background-color:transparent;
+color: black;
+}
+pre.smaller code {font-size: 60% !important; line-height: .75rem !important;}
+.sourceCode {background-color: transparent;
+overflow: visible;
+}
+hr {background-color: #1a1a1a;
+border: none;
+height: 1px;
+margin: 1em 0;
+}
+table {margin: 1em 0;
+border-collapse: collapse;
+width: 100%;
+overflow-x: auto;
+display: block;
+font-variant-numeric: lining-nums tabular-nums;
+}
+table caption {margin-bottom: 0.75em;}
+tbody {margin-top: 0.5em;
+border-top: 1px solid #1a1a1a;
+border-bottom: 1px solid #1a1a1a;
+}
+th {border-top: 1px solid #1a1a1a;
+padding: 0.25em 0.5em 0.25em 0.5em;
+}
+td {padding: 0.125em 0.5em 0.25em 0.5em;}
+header {margin-bottom: 4em;
+text-align: center;
+}
+#TOC li {list-style: none;}
+#TOC ul {padding-left: 1.3em;}
+#TOC > ul {padding-left: 0;}
+#TOC a:not(:hover) {text-decoration: none;}
+code{white-space: pre-wrap;}
+span.smallcaps{font-variant: small-caps;}
+span.underline{text-decoration: underline;}
+div.column{display: inline-block; vertical-align: top; width: 50%;}
+div.hanging-indent{margin-left: 1.5em; text-indent: -1.5em;}
+ul.task-list{list-style: none;}
+pre > code.sourceCode { white-space: pre; position: relative;}
+pre > code.sourceCode > span { display: inline-block; line-height: 1.25; }
+pre > code.sourceCode > span:empty { height: 1.2em; }
+.sourceCode { overflow: visible; }
+code.sourceCode > span { color: inherit; text-decoration: inherit; }
+div.sourceCode { margin: 2em 0; }
+pre.sourceCode { margin: 0; }
+@media screen {
+div.sourceCode { overflow: auto; background-color: #F0F0F0;}
+}
+@media print {
+pre > code.sourceCode { white-space: pre-wrap;}
+pre > code.sourceCode > span { text-indent: -5em; padding-left: 5em; }
+}
+pre.numberSource code
+{ counter-reset: source-line 0; }
+pre.numberSource code > span
+{ position: relative; left: -4em; counter-increment: source-line; }
+pre.numberSource code > span > a:first-child::before
+{ content: counter(source-line);
+position: relative; left: -1em; text-align: right; vertical-align: baseline;
+border: none; display: inline-block;
+-webkit-touch-callout: none; -webkit-user-select: none;
+-khtml-user-select: none; -moz-user-select: none;
+-ms-user-select: none; user-select: none;
+padding: 0 4px; width: 4em;
+color: #aaaaaa;
+}
+pre.numberSource { margin-left: 3em; border-left: 1px solid #aaaaaa; padding-left: 4px; }
+@media screen {
+pre > code.sourceCode > span > a:first-child::before { text-decoration: underline; }
+}
+code span.al { color: #ff0000; font-weight: bold; } 
+code span.an { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.at { color: #7d9029; } 
+code span.bn { color: #40a070; } 
+code span.bu { color: #008000; } 
+code span.cf { color: #0044a3; font-weight: bold; } 
+code span.ch { color: #4070a0; } 
+code span.cn { color: #880000; } 
+code span.co { color: #779097; font-style: italic; } 
+code span.cv { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.do { color: #ba2121; font-style: italic; } 
+code span.dt { color: #902000; } 
+code span.dv { color: #40a070; } 
+code span.er { color: #ff0000; font-weight: bold; } 
+code span.fl { color: #40a070; } 
+code span.fu { color: #06287e; } 
+code span.im { color: #008000; font-weight: bold; } 
+code span.in { color: #60a0b0; font-weight: bold; font-style: italic; } 
+code span.kw { color: #00338a; font-weight: bold; } 
+code span.op { color: #666666; } 
+code span.ot { color: #007020; } 
+code span.pp { color: #bc7a00; } 
+code span.sc { color: #4070a0; } 
+code span.ss { color: #bb6688; } 
+code span.st { color: #4070a0; } 
+code span.va { color: #201f45; } 
+code span.vs { color: #4070a0; } 
+code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } 
+.display.math{display: block; text-align: center; margin: 0.5rem auto;}
+</style>
 </head>
 <body>
 <nav id="TOC" role="doc-toc">
 <h2 id="toc-title">Contents</h2>
 <ul>
-<li><a href="#controlling-behavioural-tasks-using-state-machines"
-id="toc-controlling-behavioural-tasks-using-state-machines">Controlling
+<li><a href="#controlling-behavioural-tasks-using-state-machines" id="toc-controlling-behavioural-tasks-using-state-machines">Controlling
 Behavioural Tasks using State Machines</a></li>
 <li><a href="#state-table-format" id="toc-state-table-format">State
 Table Format</a>
 <ul>
-<li><a href="#example-fixate-state-definition"
-id="toc-example-fixate-state-definition">Example: fixate state
+<li><a href="#example-fixate-state-definition" id="toc-example-fixate-state-definition">Example: fixate state
 definition</a></li>
 </ul></li>
 <li><a href="#standard-states" id="toc-standard-states">Standard
 States</a>
 <ul>
-<li><a href="#protocol-specific-states"
-id="toc-protocol-specific-states">Protocol-specific states</a></li>
+<li><a href="#protocol-specific-states" id="toc-protocol-specific-states">Protocol-specific states</a></li>
 </ul></li>
 <li><a href="#the-ts-structure" id="toc-the-ts-structure">The
 <code>tS</code> Structure</a></li>
-<li><a href="#conditional-function-assembly"
-id="toc-conditional-function-assembly">Conditional Function Assembly</a>
+<li><a href="#conditional-function-assembly" id="toc-conditional-function-assembly">Conditional Function Assembly</a>
 <ul>
-<li><a href="#includeerrors-pattern"
-id="toc-includeerrors-pattern">includeErrors pattern</a></li>
+<li><a href="#includeerrors-pattern" id="toc-includeerrors-pattern">includeErrors pattern</a></li>
 <li><a href="#usetask-pattern" id="toc-usetask-pattern">useTask
 pattern</a></li>
-<li><a href="#dynamic-next-state-pattern"
-id="toc-dynamic-next-state-pattern">Dynamic next-state pattern</a></li>
+<li><a href="#dynamic-next-state-pattern" id="toc-dynamic-next-state-pattern">Dynamic next-state pattern</a></li>
 </ul></li>
-<li><a href="#skipexitstates"
-id="toc-skipexitstates">skipExitStates</a></li>
+<li><a href="#skipexitstates" id="toc-skipexitstates">skipExitStates</a></li>
 </ul>
 </nav>
 <h1 id="controlling-behavioural-tasks-using-state-machines">Controlling
@@ -247,8 +236,7 @@ GUI visualises the state table and lists out each function array.</p>
 <p>For example this cell array identifies two functions which draw and
 animate our <code>stims</code> stimulus object. The <code>@()</code>
 identifies these as MATLAB function handles:</p>
-<div class="sourceCode" id="cb1"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>{ <span class="op">@</span>()<span class="va">draw</span>(<span class="va">stims</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">animate</span>(<span class="va">stims</span>)<span class="op">;</span> }</span></code></pre></div>
+<div class="sourceCode" id="cb1"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a>{ <span class="op">@</span>()<span class="va">draw</span>(<span class="va">stims</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">animate</span>(<span class="va">stims</span>)<span class="op">;</span> }</span></code></pre></div>
 <p>Opticka has many core functions that can run during state machine
 traversal. You can additionally write your own functions and store them
 in a <a href="uihelpfunctions.html">userFunctions.m</a> class file.</p>
@@ -258,8 +246,7 @@ several experiment states (<em>prefix</em>, <em>fixate</em>,
 <em>correct</em>, <em>timeout</em>) and how the task switches between
 them (either with a timer or transitioned using an eyetracker):</p>
 <figure id="example-state-machine">
-<img src="media/f802c7a77f8bb32e2bb944266e6fe8d94569553f.svg"
-alt="“An example state machine task.”" />
+<img src="data:image/svg+xml;base64,PD94bWwgdmVyc2lvbj0iMS4wIiBlbmNvZGluZz0iVVRGLTgiIHN0YW5kYWxvbmU9Im5vIj8+CjwhRE9DVFlQRSBzdmcgUFVCTElDICItLy9XM0MvL0RURCBTVkcgMS4xLy9FTiIKICJodHRwOi8vd3d3LnczLm9yZy9HcmFwaGljcy9TVkcvMS4xL0RURC9zdmcxMS5kdGQiPgo8IS0tIEdlbmVyYXRlZCBieSBncmFwaHZpeiB2ZXJzaW9uIDE0LjEuMiAoMCkKIC0tPgo8IS0tIFRpdGxlOiBzdGF0ZXMgUGFnZXM6IDEgLS0+Cjxzdmcgd2lkdGg9IjM5MHB0IiBoZWlnaHQ9IjQ1OHB0Igogdmlld0JveD0iMC4wMCAwLjAwIDM5MC4wMCA0NTguMDAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyIgeG1sbnM6eGxpbms9Imh0dHA6Ly93d3cudzMub3JnLzE5OTkveGxpbmsiPgo8ZyBpZD0iZ3JhcGgwIiBjbGFzcz0iZ3JhcGgiIHRyYW5zZm9ybT0ic2NhbGUoMSAxKSByb3RhdGUoMCkgdHJhbnNsYXRlKDQgNDU0KSI+Cjx0aXRsZT5zdGF0ZXM8L3RpdGxlPgo8cG9seWdvbiBmaWxsPSJ3aGl0ZSIgc3Ryb2tlPSJub25lIiBwb2ludHM9Ii00LDQgLTQsLTQ1NCAzODUuNjIsLTQ1NCAzODUuNjIsNCAtNCw0Ii8+CjwhLS0gcHJlZml4IC0tPgo8ZyBpZD0ibm9kZTEiIGNsYXNzPSJub2RlIj4KPHRpdGxlPnByZWZpeDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0zNDkuMzgsLTQ1MEMzNDkuMzgsLTQ1MCAyODMuODgsLTQ1MCAyODMuODgsLTQ1MCAyNzcuODgsLTQ1MCAyNzEuODgsLTQ0NCAyNzEuODgsLTQzOCAyNzEuODgsLTQzOCAyNzEuODgsLTQxNSAyNzEuODgsLTQxNSAyNzEuODgsLTQwOSAyNzcuODgsLTQwMyAyODMuODgsLTQwMyAyODMuODgsLTQwMyAzNDkuMzgsLTQwMyAzNDkuMzgsLTQwMyAzNTUuMzgsLTQwMyAzNjEuMzgsLTQwOSAzNjEuMzgsLTQxNSAzNjEuMzgsLTQxNSAzNjEuMzgsLTQzOCAzNjEuMzgsLTQzOCAzNjEuMzgsLTQ0NCAzNTUuMzgsLTQ1MCAzNDkuMzgsLTQ1MCIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzMTYuNjIiIHk9Ii00MzIuNyIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPnByZWZpeDwvdGV4dD4KPHRleHQgeG1sOnNwYWNlPSJwcmVzZXJ2ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMzE2LjYyIiB5PSItNDEzLjIiIGZvbnQtZmFtaWx5PSJzYW5zIiBmb250LXNpemU9IjE0LjAwIj5oaWRlKHN0aW1zKTwvdGV4dD4KPC9nPgo8IS0tIGZpeGF0ZSAtLT4KPGcgaWQ9Im5vZGUyIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5maXhhdGU8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMjMzLjM4LC0zNjZDMjMzLjM4LC0zNjYgMTQ5Ljg4LC0zNjYgMTQ5Ljg4LC0zNjYgMTQzLjg4LC0zNjYgMTM3Ljg4LC0zNjAgMTM3Ljg4LC0zNTQgMTM3Ljg4LC0zNTQgMTM3Ljg4LC0zMzEgMTM3Ljg4LC0zMzEgMTM3Ljg4LC0zMjUgMTQzLjg4LC0zMTkgMTQ5Ljg4LC0zMTkgMTQ5Ljg4LC0zMTkgMjMzLjM4LC0zMTkgMjMzLjM4LC0zMTkgMjM5LjM4LC0zMTkgMjQ1LjM4LC0zMjUgMjQ1LjM4LC0zMzEgMjQ1LjM4LC0zMzEgMjQ1LjM4LC0zNTQgMjQ1LjM4LC0zNTQgMjQ1LjM4LC0zNjAgMjM5LjM4LC0zNjYgMjMzLjM4LC0zNjYiLz4KPHRleHQgeG1sOnNwYWNlPSJwcmVzZXJ2ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTkxLjYyIiB5PSItMzQ4LjciIGZvbnQtZmFtaWx5PSJzYW5zIiBmb250LXNpemU9IjE0LjAwIj5maXhhdGU8L3RleHQ+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE5MS42MiIgeT0iLTMyOS4yIiBmb250LWZhbWlseT0ic2FucyIgZm9udC1zaXplPSIxNC4wMCI+c2hvdyhzdGltcywyKTwvdGV4dD4KPC9nPgo8IS0tIHByZWZpeCYjNDU7Jmd0O2ZpeGF0ZSAtLT4KPGcgaWQ9ImVkZ2UxIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5wcmVmaXgmIzQ1OyZndDtmaXhhdGU8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMjgxLjgxLC00MDIuNjZDMjY3LjQ1LC0zOTMuMjQgMjUwLjY1LC0zODIuMjIgMjM1LjQ3LC0zNzIuMjYiLz4KPHBvbHlnb24gZmlsbD0iYmxhY2siIHN0cm9rZT0iYmxhY2siIHBvaW50cz0iMjM3LjgsLTM2OS42MSAyMjcuNTIsLTM2Ny4wNSAyMzMuOTYsLTM3NS40NiAyMzcuOCwtMzY5LjYxIi8+CjwvZz4KPCEtLSBzdGltdWx1cyAtLT4KPGcgaWQ9Im5vZGUzIiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5zdGltdWx1czwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0yNDMuODgsLTI1MEMyNDMuODgsLTI1MCAxMzkuMzgsLTI1MCAxMzkuMzgsLTI1MCAxMzMuMzgsLTI1MCAxMjcuMzgsLTI0NCAxMjcuMzgsLTIzOCAxMjcuMzgsLTIzOCAxMjcuMzgsLTIxNSAxMjcuMzgsLTIxNSAxMjcuMzgsLTIwOSAxMzMuMzgsLTIwMyAxMzkuMzgsLTIwMyAxMzkuMzgsLTIwMyAyNDMuODgsLTIwMyAyNDMuODgsLTIwMyAyNDkuODgsLTIwMyAyNTUuODgsLTIwOSAyNTUuODgsLTIxNSAyNTUuODgsLTIxNSAyNTUuODgsLTIzOCAyNTUuODgsLTIzOCAyNTUuODgsLTI0NCAyNDkuODgsLTI1MCAyNDMuODgsLTI1MCIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxOTEuNjIiIHk9Ii0yMzIuNyIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPnN0aW11bHVzPC90ZXh0Pgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxOTEuNjIiIHk9Ii0yMTMuMiIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPnNob3coc3RpbXMsWzEgMl0pPC90ZXh0Pgo8L2c+CjwhLS0gZml4YXRlJiM0NTsmZ3Q7c3RpbXVsdXMgLS0+CjxnIGlkPSJlZGdlMiIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+Zml4YXRlJiM0NTsmZ3Q7c3RpbXVsdXM8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMTkxLjYyLC0zMTguN0MxOTEuNjIsLTMwMi4zOSAxOTEuNjIsLTI4MC4xNSAxOTEuNjIsLTI2MS43MiIvPgo8cG9seWdvbiBmaWxsPSJibGFjayIgc3Ryb2tlPSJibGFjayIgcG9pbnRzPSIxOTUuMTMsLTI2MS43NyAxOTEuNjMsLTI1MS43NyAxODguMTMsLTI2MS43NyAxOTUuMTMsLTI2MS43NyIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyMTcuODgiIHk9Ii0yODcuNyIgZm9udC1mYW1pbHk9IlRpbWVzLHNlcmlmIiBmb250LXNpemU9IjE0LjAwIj5pbkZpeEZjbjo8L3RleHQ+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjIxNy44OCIgeT0iLTI3MS4yIiBmb250LWZhbWlseT0iVGltZXMsc2VyaWYiIGZvbnQtc2l6ZT0iMTQuMDAiPnN0aW11bHVzPC90ZXh0Pgo8L2c+CjwhLS0gaW5jb3JyZWN0IC0tPgo8ZyBpZD0ibm9kZTUiIGNsYXNzPSJub2RlIj4KPHRpdGxlPmluY29ycmVjdDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik02My4yNSwtMTg1QzYzLjI1LC0xODUgMTIsLTE4NSAxMiwtMTg1IDYsLTE4NSAwLC0xNzkgMCwtMTczIDAsLTE3MyAwLC0xNjEgMCwtMTYxIDAsLTE1NSA2LC0xNDkgMTIsLTE0OSAxMiwtMTQ5IDYzLjI1LC0xNDkgNjMuMjUsLTE0OSA2OS4yNSwtMTQ5IDc1LjI1LC0xNTUgNzUuMjUsLTE2MSA3NS4yNSwtMTYxIDc1LjI1LC0xNzMgNzUuMjUsLTE3MyA3NS4yNSwtMTc5IDY5LjI1LC0xODUgNjMuMjUsLTE4NSIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzNy42MiIgeT0iLTE2My40NSIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPmluY29ycmVjdDwvdGV4dD4KPC9nPgo8IS0tIGZpeGF0ZSYjNDU7Jmd0O2luY29ycmVjdCAtLT4KPGcgaWQ9ImVkZ2UzIiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5maXhhdGUmIzQ1OyZndDtpbmNvcnJlY3Q8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMTU1Ljg5LC0zMTguNUMxNDguNjcsLTMxMy4xNSAxNDEuMzksLTMwNy4yIDEzNS4xMiwtMzAxIDEwMS45NSwtMjY4LjE4IDcxLjUsLTIyMy4yNCA1My43NSwtMTk0LjkyIi8+Cjxwb2x5Z29uIGZpbGw9ImJsYWNrIiBzdHJva2U9ImJsYWNrIiBwb2ludHM9IjU2LjgzLC0xOTMuMjQgNDguNiwtMTg2LjU4IDUwLjg3LC0xOTYuOTIgNTYuODMsLTE5My4yNCIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIxNjEuMzgiIHk9Ii0yODcuNyIgZm9udC1mYW1pbHk9IlRpbWVzLHNlcmlmIiBmb250LXNpemU9IjE0LjAwIj5pbkZpeEZjbjo8L3RleHQ+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE2MS4zOCIgeT0iLTI3MS4yIiBmb250LWZhbWlseT0iVGltZXMsc2VyaWYiIGZvbnQtc2l6ZT0iMTQuMDAiPmluY29ycmVjdDwvdGV4dD4KPC9nPgo8IS0tIGNvcnJlY3QgLS0+CjxnIGlkPSJub2RlNCIgY2xhc3M9Im5vZGUiPgo8dGl0bGU+Y29ycmVjdDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0yODQsLTEzMUMyODQsLTEzMSAyNDMuMjUsLTEzMSAyNDMuMjUsLTEzMSAyMzcuMjUsLTEzMSAyMzEuMjUsLTEyNSAyMzEuMjUsLTExOSAyMzEuMjUsLTExOSAyMzEuMjUsLTk2IDIzMS4yNSwtOTYgMjMxLjI1LC05MCAyMzcuMjUsLTg0IDI0My4yNSwtODQgMjQzLjI1LC04NCAyODQsLTg0IDI4NCwtODQgMjkwLC04NCAyOTYsLTkwIDI5NiwtOTYgMjk2LC05NiAyOTYsLTExOSAyOTYsLTExOSAyOTYsLTEyNSAyOTAsLTEzMSAyODQsLTEzMSIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNjMuNjIiIHk9Ii0xMTMuNyIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPmNvcnJlY3Q8L3RleHQ+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI2My42MiIgeT0iLTk0LjIiIGZvbnQtZmFtaWx5PSJzYW5zIiBmb250LXNpemU9IjE0LjAwIj5yZXdhcmQhPC90ZXh0Pgo8L2c+CjwhLS0gc3RpbXVsdXMmIzQ1OyZndDtjb3JyZWN0IC0tPgo8ZyBpZD0iZWRnZTQiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPnN0aW11bHVzJiM0NTsmZ3Q7Y29ycmVjdDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0xOTQuMTEsLTIwMi41MkMxOTYuNzEsLTE4Ni40NiAyMDIsLTE2NS4wOSAyMTIuNjIsLTE0OSAyMTUuNDQsLTE0NC43NSAyMTguODQsLTE0MC43MyAyMjIuNTQsLTEzNy4wMSIvPgo8cG9seWdvbiBmaWxsPSJibGFjayIgc3Ryb2tlPSJibGFjayIgcG9pbnRzPSIyMjQuODIsLTEzOS42NyAyMjkuODcsLTEzMC4zNiAyMjAuMTEsLTEzNC40OCAyMjQuODIsLTEzOS42NyIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIyNTcuNjIiIHk9Ii0xNzAuMiIgZm9udC1mYW1pbHk9IlRpbWVzLHNlcmlmIiBmb250LXNpemU9IjE0LjAwIj5tYWludGFpbkZpeEZjbjo8L3RleHQ+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjI1Ny42MiIgeT0iLTE1My43IiBmb250LWZhbWlseT0iVGltZXMsc2VyaWYiIGZvbnQtc2l6ZT0iMTQuMDAiPmNvcnJlY3Q8L3RleHQ+CjwvZz4KPCEtLSBicmVha2ZpeCAtLT4KPGcgaWQ9Im5vZGU2IiBjbGFzcz0ibm9kZSI+Cjx0aXRsZT5icmVha2ZpeDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0xMjEuODgsLTEyNS41QzEyMS44OCwtMTI1LjUgNzcuMzgsLTEyNS41IDc3LjM4LC0xMjUuNSA3MS4zOCwtMTI1LjUgNjUuMzgsLTExOS41IDY1LjM4LC0xMTMuNSA2NS4zOCwtMTEzLjUgNjUuMzgsLTEwMS41IDY1LjM4LC0xMDEuNSA2NS4zOCwtOTUuNSA3MS4zOCwtODkuNSA3Ny4zOCwtODkuNSA3Ny4zOCwtODkuNSAxMjEuODgsLTg5LjUgMTIxLjg4LC04OS41IDEyNy44OCwtODkuNSAxMzMuODgsLTk1LjUgMTMzLjg4LC0xMDEuNSAxMzMuODgsLTEwMS41IDEzMy44OCwtMTEzLjUgMTMzLjg4LC0xMTMuNSAxMzMuODgsLTExOS41IDEyNy44OCwtMTI1LjUgMTIxLjg4LC0xMjUuNSIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSI5OS42MiIgeT0iLTEwMy45NSIgZm9udC1mYW1pbHk9InNhbnMiIGZvbnQtc2l6ZT0iMTQuMDAiPmJyZWFrZml4PC90ZXh0Pgo8L2c+CjwhLS0gc3RpbXVsdXMmIzQ1OyZndDticmVha2ZpeCAtLT4KPGcgaWQ9ImVkZ2U1IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5zdGltdWx1cyYjNDU7Jmd0O2JyZWFrZml4PC90aXRsZT4KPHBhdGggZmlsbD0ibm9uZSIgc3Ryb2tlPSJibGFjayIgZD0iTTEyNy4xMywtMjA2LjFDMTE3LjkyLC0yMDAuNjggMTA5LjU3LC0xOTMuNzcgMTAzLjYyLC0xODUgOTQuMjMsLTE3MS4xNCA5My4xMSwtMTUyLjQxIDk0LjM5LC0xMzYuOTUiLz4KPHBvbHlnb24gZmlsbD0iYmxhY2siIHN0cm9rZT0iYmxhY2siIHBvaW50cz0iOTcuODIsLTEzNy43NiA5NS41NywtMTI3LjQxIDkwLjg3LC0xMzYuOSA5Ny44MiwtMTM3Ljc2Ii8+Cjx0ZXh0IHhtbDpzcGFjZT0icHJlc2VydmUiIHRleHQtYW5jaG9yPSJtaWRkbGUiIHg9IjE0OC42MiIgeT0iLTE3MC4yIiBmb250LWZhbWlseT0iVGltZXMsc2VyaWYiIGZvbnQtc2l6ZT0iMTQuMDAiPm1haW50YWluRml4RmNuOjwvdGV4dD4KPHRleHQgeG1sOnNwYWNlPSJwcmVzZXJ2ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iMTQ4LjYyIiB5PSItMTUzLjciIGZvbnQtZmFtaWx5PSJUaW1lcyxzZXJpZiIgZm9udC1zaXplPSIxNC4wMCI+YnJlYWtmaXg8L3RleHQ+CjwvZz4KPCEtLSBjb3JyZWN0JiM0NTsmZ3Q7cHJlZml4IC0tPgo8ZyBpZD0iZWRnZTYiIGNsYXNzPSJlZGdlIj4KPHRpdGxlPmNvcnJlY3QmIzQ1OyZndDtwcmVmaXg8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMjkwLjc4LC0xMzEuMkMyOTUuNTMsLTEzNi41MiAyOTkuODMsLTE0Mi41NSAzMDIuNjIsLTE0OSAzMTIuMDEsLTE3MC42OSAzMTUuMjQsLTMyMi4yNyAzMTYuMjMsLTM5MS4zNSIvPgo8cG9seWdvbiBmaWxsPSJibGFjayIgc3Ryb2tlPSJibGFjayIgcG9pbnRzPSIzMTIuNzMsLTM5MS4zOCAzMTYuMzcsLTQwMS4zNCAzMTkuNzMsLTM5MS4yOSAzMTIuNzMsLTM5MS4zOCIvPgo8dGV4dCB4bWw6c3BhY2U9InByZXNlcnZlIiB0ZXh0LWFuY2hvcj0ibWlkZGxlIiB4PSIzMzkuNDIiIHk9Ii0yNzkuNDUiIGZvbnQtZmFtaWx5PSJUaW1lcyxzZXJpZiIgZm9udC1zaXplPSIxNC4wMCI+cmV3YXJkZWQ8L3RleHQ+CjwvZz4KPCEtLSB0aW1lb3V0IC0tPgo8ZyBpZD0ibm9kZTciIGNsYXNzPSJub2RlIj4KPHRpdGxlPnRpbWVvdXQ8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNMTIxLjg4LC00N0MxMjEuODgsLTQ3IDc3LjM4LC00NyA3Ny4zOCwtNDcgNzEuMzgsLTQ3IDY1LjM4LC00MSA2NS4zOCwtMzUgNjUuMzgsLTM1IDY1LjM4LC0xMiA2NS4zOCwtMTIgNjUuMzgsLTYgNzEuMzgsMCA3Ny4zOCwwIDc3LjM4LDAgMTIxLjg4LDAgMTIxLjg4LDAgMTI3Ljg4LDAgMTMzLjg4LC02IDEzMy44OCwtMTIgMTMzLjg4LC0xMiAxMzMuODgsLTM1IDEzMy44OCwtMzUgMTMzLjg4LC00MSAxMjcuODgsLTQ3IDEyMS44OCwtNDciLz4KPHRleHQgeG1sOnNwYWNlPSJwcmVzZXJ2ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iOTkuNjIiIHk9Ii0yOS43IiBmb250LWZhbWlseT0ic2FucyIgZm9udC1zaXplPSIxNC4wMCI+dGltZW91dDwvdGV4dD4KPHRleHQgeG1sOnNwYWNlPSJwcmVzZXJ2ZSIgdGV4dC1hbmNob3I9Im1pZGRsZSIgeD0iOTkuNjIiIHk9Ii0xMC4yIiBmb250LWZhbWlseT0ic2FucyIgZm9udC1zaXplPSIxNC4wMCI+dFMudE91dDwvdGV4dD4KPC9nPgo8IS0tIGluY29ycmVjdCYjNDU7Jmd0O3RpbWVvdXQgLS0+CjxnIGlkPSJlZGdlOCIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+aW5jb3JyZWN0JiM0NTsmZ3Q7dGltZW91dDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0zOS42LC0xNDguNzFDNDIuMDEsLTEzMS42NiA0Ny4wMSwtMTA1LjE1IDU2LjYyLC04NCA2MC45MiwtNzQuNTYgNjYuODMsLTY1LjExIDcyLjg5LC01Ni42MSIvPgo8cG9seWdvbiBmaWxsPSJibGFjayIgc3Ryb2tlPSJibGFjayIgcG9pbnRzPSI3NS42MywtNTguNzggNzguODIsLTQ4LjY4IDcwLjAzLC01NC41OSA3NS42MywtNTguNzgiLz4KPC9nPgo8IS0tIGJyZWFrZml4JiM0NTsmZ3Q7dGltZW91dCAtLT4KPGcgaWQ9ImVkZ2U3IiBjbGFzcz0iZWRnZSI+Cjx0aXRsZT5icmVha2ZpeCYjNDU7Jmd0O3RpbWVvdXQ8L3RpdGxlPgo8cGF0aCBmaWxsPSJub25lIiBzdHJva2U9ImJsYWNrIiBkPSJNOTkuNjIsLTg5LjExQzk5LjYyLC04MC4zIDk5LjYyLC02OS4yOCA5OS42MiwtNTguODUiLz4KPHBvbHlnb24gZmlsbD0iYmxhY2siIHN0cm9rZT0iYmxhY2siIHBvaW50cz0iMTAzLjEzLC01OC45OCA5OS42MywtNDguOTggOTYuMTMsLTU4Ljk4IDEwMy4xMywtNTguOTgiLz4KPC9nPgo8IS0tIHRpbWVvdXQmIzQ1OyZndDtwcmVmaXggLS0+CjxnIGlkPSJlZGdlOSIgY2xhc3M9ImVkZ2UiPgo8dGl0bGU+dGltZW91dCYjNDU7Jmd0O3ByZWZpeDwvdGl0bGU+CjxwYXRoIGZpbGw9Im5vbmUiIHN0cm9rZT0iYmxhY2siIGQ9Ik0xMzQuMiwtMjcuMjRDMjA5LjUxLC0zNC4xNCAzODEuNjIsLTU1LjUxIDM4MS42MiwtMTA2LjUgMzgxLjYyLC0zNDMuNSAzODEuNjIsLTM0My41IDM4MS42MiwtMzQzLjUgMzgxLjYyLC0zNjMuMjQgMzY5LjkxLC0zODEgMzU2LjQzLC0zOTQuOSIvPgo8cG9seWdvbiBmaWxsPSJibGFjayIgc3Ryb2tlPSJibGFjayIgcG9pbnRzPSIzNTQuMjYsLTM5Mi4xMyAzNDkuNDYsLTQwMS41OCAzNTkuMSwtMzk3LjE5IDM1NC4yNiwtMzkyLjEzIi8+CjwvZz4KPC9nPgo8L3N2Zz4K" alt="“An example state machine task.”" />
 <figcaption aria-hidden="true"><p>“An example state machine
 task.”</p></figcaption>
 </figure>
@@ -298,8 +285,7 @@ in the MATLAB editor (the GUI has an edit button that opens the file in
 the editor for you).</p>
 <h1 id="state-table-format">State Table Format</h1>
 <p>The state machine is defined as a cell array with 8 columns:</p>
-<div class="sourceCode" id="cb3"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">stateInfoTmp</span> <span class="op">=</span> {</span>
+<div class="sourceCode" id="cb3"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="va">stateInfoTmp</span> <span class="op">=</span> {</span>
 <span id="cb3-2"><a href="#cb3-2" aria-hidden="true" tabindex="-1"></a><span class="ss">&#39;name&#39;</span>  <span class="ss">&#39;next&#39;</span>  <span class="ss">&#39;time&#39;</span>  <span class="ss">&#39;entryFcn&#39;</span>  <span class="ss">&#39;withinFcn&#39;</span>  <span class="ss">&#39;transitionFcn&#39;</span>  <span class="ss">&#39;exitFcn&#39;</span> <span class="ss">&#39;HED&#39;</span><span class="op">;</span></span>
 <span id="cb3-3"><a href="#cb3-3" aria-hidden="true" tabindex="-1"></a><span class="op">...</span><span class="va">rows</span> <span class="kw">for</span> <span class="va">each</span> <span class="va">state</span><span class="op">...</span></span>
 <span id="cb3-4"><a href="#cb3-4" aria-hidden="true" tabindex="-1"></a>}<span class="op">;</span></span></code></pre></div>
@@ -341,7 +327,7 @@ frame</strong> while in this state.</td>
 <tr>
 <td><code>transitionFcn</code></td>
 <td>Cell array of <code>@()</code> function handles that return a state
-name string to force an early transition. Returns <code>''</code> to
+name string to force an early transition. Returns <code>&#39;&#39;</code> to
 stay in current state.</td>
 </tr>
 <tr>
@@ -358,8 +344,7 @@ tag for this state.</td>
 </table>
 <h3 id="example-fixate-state-definition">Example: fixate state
 definition</h3>
-<div class="sourceCode" id="cb4"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="va">fixEntryFcn</span> <span class="op">=</span> { <span class="op">@</span>()<span class="va">show</span>(<span class="va">stims</span><span class="op">,</span> <span class="fl">2</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">draw</span>(<span class="va">stims</span>) }<span class="op">;</span></span>
+<div class="sourceCode" id="cb4"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="va">fixEntryFcn</span> <span class="op">=</span> { <span class="op">@</span>()<span class="va">show</span>(<span class="va">stims</span><span class="op">,</span> <span class="fl">2</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">draw</span>(<span class="va">stims</span>) }<span class="op">;</span></span>
 <span id="cb4-2"><a href="#cb4-2" aria-hidden="true" tabindex="-1"></a><span class="va">fixFcn</span>      <span class="op">=</span> { <span class="op">@</span>()<span class="va">draw</span>(<span class="va">stims</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">drawPhotoDiodeSquare</span>(<span class="va">s</span><span class="op">,</span> [<span class="fl">0</span> <span class="fl">0</span> <span class="fl">0</span>]) }<span class="op">;</span></span>
 <span id="cb4-3"><a href="#cb4-3" aria-hidden="true" tabindex="-1"></a><span class="va">inFixFcn</span>    <span class="op">=</span> { <span class="op">@</span>()<span class="va">testSearchHoldFixation</span>(<span class="va">eT</span><span class="op">,</span> <span class="ss">&#39;stimulus&#39;</span><span class="op">,</span> <span class="ss">&#39;breakfix&#39;</span>) }<span class="op">;</span></span>
 <span id="cb4-4"><a href="#cb4-4" aria-hidden="true" tabindex="-1"></a><span class="va">fixExitFcn</span>  <span class="op">=</span> { <span class="op">@</span>()<span class="va">updateFixationValues</span>(<span class="va">eT</span><span class="op">,</span> []<span class="op">,</span> []<span class="op">,</span> []<span class="op">,</span> <span class="va">tS</span>.<span class="va">stimulusFixTime</span>)<span class="op">;</span></span>
@@ -581,8 +566,7 @@ multiple experimental modes.</p>
 advance the task sequence. When <code>false</code>,
 <code>resetRun(task)</code> is called instead, randomising within the
 current block:</p>
-<div class="sourceCode" id="cb5"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">exitFcn</span> <span class="op">=</span> { <span class="op">@</span>()<span class="va">updatePlot</span>(<span class="va">bR</span><span class="op">,</span><span class="va">me</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">updateVariables</span>(<span class="va">me</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">update</span>(<span class="va">stims</span>)<span class="op">;</span></span>
+<div class="sourceCode" id="cb5"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="va">exitFcn</span> <span class="op">=</span> { <span class="op">@</span>()<span class="va">updatePlot</span>(<span class="va">bR</span><span class="op">,</span><span class="va">me</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">updateVariables</span>(<span class="va">me</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">update</span>(<span class="va">stims</span>)<span class="op">;</span></span>
 <span id="cb5-2"><a href="#cb5-2" aria-hidden="true" tabindex="-1"></a>            <span class="op">@</span>()<span class="va">resetAll</span>(<span class="va">eT</span>)<span class="op">;</span> <span class="op">@</span>()<span class="va">plot</span>(<span class="va">bR</span><span class="op">,</span><span class="fl">1</span>) }<span class="op">;</span></span>
 <span id="cb5-3"><a href="#cb5-3" aria-hidden="true" tabindex="-1"></a></span>
 <span id="cb5-4"><a href="#cb5-4" aria-hidden="true" tabindex="-1"></a><span class="kw">if</span> <span class="va">tS</span>.<span class="va">includeErrors</span></span>
@@ -595,8 +579,7 @@ class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb5-1"><a hr
 <h3 id="usetask-pattern">useTask pattern</h3>
 <p>When <code>tS.useTask</code> is true, check if the task has ended
 after each trial:</p>
-<div class="sourceCode" id="cb6"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">if</span> <span class="va">tS</span>.<span class="va">useTask</span> <span class="op">||</span> <span class="va">task</span>.<span class="va">nBlocks</span> <span class="op">&gt;</span> <span class="fl">0</span></span>
+<div class="sourceCode" id="cb6"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="kw">if</span> <span class="va">tS</span>.<span class="va">useTask</span> <span class="op">||</span> <span class="va">task</span>.<span class="va">nBlocks</span> <span class="op">&gt;</span> <span class="fl">0</span></span>
 <span id="cb6-2"><a href="#cb6-2" aria-hidden="true" tabindex="-1"></a>    <span class="va">correctExitFcn</span> <span class="op">=</span> [ <span class="va">correctExitFcn</span><span class="op">;</span> {<span class="op">@</span>()<span class="va">checkTaskEnded</span>(<span class="va">me</span>)} ]<span class="op">;</span></span>
 <span id="cb6-3"><a href="#cb6-3" aria-hidden="true" tabindex="-1"></a>    <span class="va">incExitFcn</span>     <span class="op">=</span> [ <span class="va">incExitFcn</span><span class="op">;</span>     {<span class="op">@</span>()<span class="va">checkTaskEnded</span>(<span class="va">me</span>)} ]<span class="op">;</span></span>
 <span id="cb6-4"><a href="#cb6-4" aria-hidden="true" tabindex="-1"></a>    <span class="va">breakExitFcn</span>   <span class="op">=</span> [ <span class="va">breakExitFcn</span><span class="op">;</span>   {<span class="op">@</span>()<span class="va">checkTaskEnded</span>(<span class="va">me</span>)} ]<span class="op">;</span></span>
@@ -604,8 +587,7 @@ class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb6-1"><a hr
 <h3 id="dynamic-next-state-pattern">Dynamic next-state pattern</h3>
 <p>Use <code>trialVar</code> or <code>blockVar</code> to dynamically
 choose the next state:</p>
-<div class="sourceCode" id="cb7"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">% In tS setup:</span></span>
+<div class="sourceCode" id="cb7"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="co">% In tS setup:</span></span>
 <span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">values</span> <span class="op">=</span> {<span class="ss">&#39;stimulus&#39;</span><span class="op">,</span> <span class="ss">&#39;catch&#39;</span>}<span class="op">;</span></span>
 <span id="cb7-3"><a href="#cb7-3" aria-hidden="true" tabindex="-1"></a><span class="va">task</span>.<span class="va">trialVar</span>.<span class="va">probability</span> <span class="op">=</span> [<span class="fl">0.8</span> <span class="fl">0.2</span>]<span class="op">;</span></span>
 <span id="cb7-4"><a href="#cb7-4" aria-hidden="true" tabindex="-1"></a></span>
@@ -618,8 +600,7 @@ back from
 <code>correct</code>/<code>incorrect</code>/<code>breakfix</code> to
 <code>prefix</code>. But we don’t want the exit functions (which update
 the task) to run again. <code>skipExitStates</code> prevents this:</p>
-<div class="sourceCode" id="cb8"><pre
-class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">sM</span>.<span class="va">skipExitStates</span> <span class="op">=</span> { <span class="op">...</span></span>
+<div class="sourceCode" id="cb8"><pre class="sourceCode matlab"><code class="sourceCode matlab"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="va">sM</span>.<span class="va">skipExitStates</span> <span class="op">=</span> { <span class="op">...</span></span>
 <span id="cb8-2"><a href="#cb8-2" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;correct&#39;</span><span class="op">,</span>   <span class="ss">&#39;prefix&#39;</span><span class="op">;</span> <span class="op">...</span></span>
 <span id="cb8-3"><a href="#cb8-3" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;incorrect&#39;</span><span class="op">,</span> <span class="ss">&#39;prefix&#39;</span><span class="op">;</span> <span class="op">...</span></span>
 <span id="cb8-4"><a href="#cb8-4" aria-hidden="true" tabindex="-1"></a>    <span class="ss">&#39;breakfix&#39;</span><span class="op">,</span>  <span class="ss">&#39;prefix&#39;</span> <span class="op">...</span></span>

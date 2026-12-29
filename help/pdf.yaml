@@ -1,18 +1,5 @@
-standalone: true
-verbosity: INFO
-from: markdown
-to: typst
-extract-media: media
-filters: 
-  - ${.}/include-files.lua
-  - ${.}/diagram.lua
-  - ${.}/pagebreak.lua
-toc: true
+# Opticka-specific overrides for the typst-bookly default.
+# Built from makeUIDocs as:
+#   pandoc -d typst-bookly -d pdf.yaml -o opticka-docs.pdf opticka-docs.md
 metadata:
-  lang: 'en-GB'
-  toc-title: Contents
-  mainfont: 'Alegreya Sans'
-  codefont: 'Fira Code'
-  papersize: a4
-  linestretch: 1.25
-  linkcolor: #DD4444
+  doindex: false # opticka docs do not use \index markers

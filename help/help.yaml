@@ -2,6 +2,7 @@ standalone: true
 verbosity: INFO
 from: markdown
 to: html5
+self-contained: true
 template: ${.}/template.html
 extract-media: media
 filters: 

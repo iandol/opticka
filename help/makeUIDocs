@@ -5,4 +5,4 @@ for x in $list; do
 	pandoc -d "help.yaml" -o "${x}.html" "${x}.md"
 done
 # needs typst installed, and the typst binary in your path. See https://typst.app/docs/install
-[[ -x "$(command -v typst)" ]] && pandoc -d "pdf.yaml" -o "opticka-docs.pdf" "opticka-docs.md"
+[[ -x "$(command -v typst)" ]] && pandoc -d "typst-bookly" -d "pdf.yaml" -o "opticka-docs.pdf" "opticka-docs.md"
