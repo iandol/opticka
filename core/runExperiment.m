@@ -857,8 +857,14 @@ classdef runExperiment < optickaCore
 					eT.saveFile	= [me.paths.ALFPath filesep 'eyetracking.raw.irec.' me.name '.csv'];
 				end
 				fprintf('\n\n\n≣≣≣≣>>> START BEHAVIOURAL TASK: %s <<<≣≣≣≣\n',me.name);
-				fprintf('\tInitial Path: %s\n',me.paths.ALFPath);
-				fprintf('\tInitial Comments: %s\n\n\n',me.comment);
+				fprintf('	Initial Path: %s\n',me.paths.ALFPath);
+				fprintf('	Initial Comments: %s\n\n\n',me.comment);
+
+				%> mock mode uses the mouse as a dummy eyetracker; centre it on
+				%> the fixation window so automated runs do not stall searching
+				if me.mock
+					SetMouse(s.xCenter, s.yCenter, s.win);
+				end
 	
 				%================================get pre-run comments for this data collection
 				prompt = '\bf CHECK Recording system! \it Initial Comment for this Task Run?';
